@@ -278,13 +278,16 @@ function statusCell(type, item, logger) {
 // What the backend always sends with an Operator journey item, and the
 // reference shown for it, null when not held. An item without them is a
 // response this page can't show, so the search fails rather than showing a
-// made-up row.
+// made-up row. The organisation's name and the reference may also be blank
+// (the backend's types allow it, and seeding copies an ORS ID unchecked):
+// that is a value not held, shown as for null, not a reason to fail every
+// row of the search.
 function itemSchema({ statuses, reference }) {
   return Joi.object({
     id: Joi.string().required(),
     organisation: Joi.object({
       id: Joi.string().required(),
-      name: Joi.string().allow(null).required(),
+      name: Joi.string().allow(null, '').required(),
       number: Joi.number().integer().allow(null).required()
     })
       .unknown(true)
@@ -296,13 +299,17 @@ function itemSchema({ statuses, reference }) {
       status: Joi.string().required()
     }),
     ...(!reference.field.includes('.') && {
-      [reference.field]: Joi.string().allow(null).required()
+      [reference.field]: Joi.string().allow(null, '').required()
     })
   }).unknown(true)
 }
 
 const fieldOf = (item, field) =>
   field.split('.').reduce((value, key) => value[key], item)
+
+// A value as held: null for null, or for a string that is blank.
+const held = (value) =>
+  typeof value === 'string' && value.trim() === '' ? null : value
 
 // An Operator journey type, from what makes it different. One results row
 // (AC09, AC10) is its reference, or its ID when it has none yet (as the
@@ -347,7 +354,7 @@ function operatorJourneyType({
     const updated = ukDateTime(item.updatedAt)
     return [
       {
-        text: String(fieldOf(item, reference.field) ?? item.id),
+        text: String(held(fieldOf(item, reference.field)) ?? item.id),
         href: operatorJourneyRecordHref(type, item),
         classes: 'app-results__ref-cell'
       },
@@ -355,7 +362,7 @@ function operatorJourneyType({
       ...(statuses ? [statusCell(type, item, logger)] : []),
       {
         text:
-          item.organisation.name === null
+          held(item.organisation.name) === null
             ? NOT_HELD
             : maskName(item.organisation.name),
         hint: String(item.organisation.number ?? NOT_HELD)

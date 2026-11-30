@@ -482,9 +482,11 @@ describe('Searching Operator journey records', () => {
       ['accreditations', { accreditationNumber: null }],
       ['accreditation-applications', { applicationReference: null }],
       ['registrations', { registrationNumber: null }],
-      ['overseas-sites', { orsId: null }]
+      ['overseas-sites', { orsId: null }],
+      ['overseas-sites', { orsId: '' }],
+      ['registrations', { registrationNumber: '   ' }]
     ])(
-      '%s: shows the ID of a record with no reference yet, as the backend says to',
+      '%s: shows the ID of a record with no reference yet (%o), as the backend says to',
       async (type, overrides) => {
         serveCountries()
         useFakeOperatorJourney(`${API}/${type}`, () =>
@@ -512,6 +514,23 @@ describe('Searching Operator journey records', () => {
         ['6650f1c2a1b2c3d4e5f60718', 'Not held Not held', '20 Nov 2026 09:14']
       ])
     })
+
+    test.each(['', '   '])(
+      'an organisation name that is blank (%o) is not held, and the search still shows',
+      async (name) => {
+        useFakeOperatorJourney(`${API}/organisations`, () =>
+          resultsPage([
+            items.organisations({ organisation: { ...organisation, name } })
+          ])
+        )
+
+        const { $ } = await get('/search?type=organisations')
+
+        expect(tableRows($)).toEqual([
+          ['500112', 'Not held 500112', '20 Nov 2026 09:14']
+        ])
+      }
+    )
 
     test('rows are in the order the backend gives, most recently changed first', async () => {
       useFakeOperatorJourney(`${API}/registrations`, () =>

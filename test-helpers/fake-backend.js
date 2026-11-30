@@ -198,7 +198,7 @@ export function versionItem(overrides = {}) {
   return {
     id: '6650f1c2a1b2c3d4e5f60a04',
     version: 4,
-    validFrom: '2026-11-01T10:00:00Z',
+    validFrom: '2026-11-01T10:00:00.000Z',
     validTo: '9999-12-31T23:59:59.999Z',
     isCurrent: true,
     status: 'Approved',
@@ -231,16 +231,16 @@ export function accreditationVersions() {
     versionItem({
       id: '6650f1c2a1b2c3d4e5f60a03',
       version: 3,
-      validFrom: '2026-10-20T09:00:00Z',
-      validTo: '2026-11-01T10:00:00Z',
+      validFrom: '2026-10-20T09:00:00.000Z',
+      validTo: '2026-11-01T10:00:00.000Z',
       isCurrent: false,
       lastChange: lastChange('Reinstated', 'Pat Lee')
     }),
     versionItem({
       id: '6650f1c2a1b2c3d4e5f60a02',
       version: 2,
-      validFrom: '2026-10-10T09:00:00Z',
-      validTo: '2026-10-20T09:00:00Z',
+      validFrom: '2026-10-10T09:00:00.000Z',
+      validTo: '2026-10-20T09:00:00.000Z',
       isCurrent: false,
       status: 'Suspended',
       lastChange: lastChange('Suspended')
@@ -248,8 +248,8 @@ export function accreditationVersions() {
     versionItem({
       id: '6650f1c2a1b2c3d4e5f60a01',
       version: 1,
-      validFrom: '2026-10-01T09:00:00Z',
-      validTo: '2026-10-10T09:00:00Z',
+      validFrom: '2026-10-01T09:00:00.000Z',
+      validTo: '2026-10-10T09:00:00.000Z',
       isCurrent: false,
       lastChange: lastChange('ApplicationApproved')
     })

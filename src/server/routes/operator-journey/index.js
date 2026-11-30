@@ -10,6 +10,7 @@ import { documentLines } from '#/server/common/helpers/document-lines.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import {
   RECORD_TYPES,
+  held,
   operatorJourneyRecordHref,
   statusCell
 } from '#/server/common/helpers/record-types.js'
@@ -83,7 +84,7 @@ async function lookup({ key, type: typeValue, field, id }, document, logger) {
     return { key, unavailable: true }
   }
   // Null in the backend's contract when the record holds none yet.
-  return { key, value: row[field] ?? undefined, reference: true }
+  return { key, value: held(row[field]) ?? undefined, reference: true }
 }
 
 // The core details (AC05) of the record's current version: the type's own,
@@ -95,7 +96,10 @@ async function coreDetails({ type, page, current, versions }, logger) {
     (page.lookups ?? []).map((spec) => lookup(spec, document, logger))
   )
   const rows = [
-    ...page.details(document),
+    ...page.details(document).map((detail) => ({
+      ...detail,
+      value: held(detail.value) ?? undefined
+    })),
     ...others,
     versions
       ? { key: 'Entity ID', value: document.entityId.$oid, reference: true }

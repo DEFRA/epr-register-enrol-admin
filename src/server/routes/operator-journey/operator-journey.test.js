@@ -357,6 +357,27 @@ describe('Viewing an Operator journey record', () => {
       expect(coreDetails($)).toContainEqual(['Accreditation number', 'None'])
     })
 
+    test('treat a blank number as not held, as the search does: the heading is the entity ID and the detail is None', async () => {
+      serve({
+        document: (item) =>
+          HttpResponse.json({ ...documentOf(item), accreditationNumber: '  ' }),
+        registrations: () =>
+          resultsPage([row(REGISTRATION, { registrationNumber: '' })])
+      })
+
+      const { response, $ } = await get(PAGE)
+
+      expect(response.statusCode).toBe(200)
+      expect(text($, 'h1')).toBe(ENTITY)
+      expect(coreDetails($)).toEqual(
+        expect.arrayContaining([
+          ['Accreditation number', 'None'],
+          ['Registration number', 'None']
+        ])
+      )
+      expect(errorLogs(logs)).toEqual([])
+    })
+
     test('say None for a registration number or application reference the record does not hold yet', async () => {
       serve({
         registrations: () =>

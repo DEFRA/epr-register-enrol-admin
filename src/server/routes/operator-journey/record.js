@@ -1,6 +1,7 @@
 import Joi from 'joi'
 
 import { nationName } from '#/server/common/helpers/legacy-application.js'
+import { held } from '#/server/common/helpers/record-types.js'
 import { ukDateTime } from '#/server/common/helpers/uk-date-time.js'
 
 /**
@@ -18,6 +19,10 @@ export const recordIdParam = Joi.string().pattern(/^[\da-f]{24}$/i)
 export const recordQuery = Joi.object({
   version: Joi.number().integer().min(1).max(Number.MAX_SAFE_INTEGER)
 })
+
+// A stored identifier may be blank (the search shows a blank one as not held,
+// RA-753): not held, as when absent.
+const blankable = Joi.string().allow('')
 
 const objectId = Joi.object({ $oid: Joi.string().required() }).unknown(true)
 
@@ -58,9 +63,9 @@ export const RECORD_PAGES = {
     schema: versionedDocument({
       registrationId: objectId.required(),
       applicationId: objectId,
-      accreditationNumber: Joi.string()
+      accreditationNumber: blankable
     }),
-    title: (document) => document.accreditationNumber,
+    title: (document) => held(document.accreditationNumber),
     details: (document) => [
       {
         key: 'Accreditation number',
@@ -88,9 +93,9 @@ export const RECORD_PAGES = {
   'accreditation-applications': {
     schema: versionedDocument({
       registrationId: objectId,
-      applicationReference: Joi.string()
+      applicationReference: blankable
     }),
-    title: (document) => document.applicationReference,
+    title: (document) => held(document.applicationReference),
     details: (document) => [
       {
         key: 'Application reference',
@@ -109,11 +114,11 @@ export const RECORD_PAGES = {
   },
   registrations: {
     schema: versionedDocument({
-      registrationNumber: Joi.string(),
+      registrationNumber: blankable,
       material: Joi.string().required(),
       nation: Joi.string()
     }),
-    title: (document) => document.registrationNumber,
+    title: (document) => held(document.registrationNumber),
     details: (document) => [
       {
         key: 'Registration number',
@@ -126,11 +131,11 @@ export const RECORD_PAGES = {
   },
   'overseas-sites': {
     schema: versionedDocument({
-      orsId: Joi.string(),
-      siteName: Joi.string(),
-      country: Joi.string()
+      orsId: blankable,
+      siteName: blankable,
+      country: blankable
     }),
-    title: (document) => document.orsId,
+    title: (document) => held(document.orsId),
     details: (document) => [
       { key: 'ORS ID', value: document.orsId, reference: true },
       { key: 'Site name', value: document.siteName },

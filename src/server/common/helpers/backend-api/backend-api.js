@@ -264,3 +264,118 @@ export async function getOverseasSiteCountries(logger) {
   )
   return result.ok ? { ok: true, values: result.body.items } : result
 }
+
+// The backend's code for "no record has that id", as opposed to a route it
+// doesn't have (docs/openapi/admin-api.yaml, RecordNotFound).
+const RECORD_NOT_FOUND_CODE = 'record_not_found'
+const isRecordNotFound = (problem) =>
+  problem.error?.code === RECORD_NOT_FOUND_CODE
+
+// An instant as the versions list sends it: ISO-8601 text. A current
+// version's validTo is the backend's sentinel, 9999-12-31T23:59:59.999Z.
+const instant = Joi.string().isoDate().required()
+
+const versionSchema = Joi.object({
+  id: Joi.string().required(),
+  version: Joi.number().integer().min(1).required(),
+  validFrom: instant,
+  validTo: instant,
+  isCurrent: Joi.boolean().required(),
+  status: Joi.string().required(),
+  lastChange: Joi.object({ reason: Joi.string().required() })
+    .unknown(true)
+    .required()
+}).unknown(true)
+
+const versionsSchema = Joi.object({
+  entityId: Joi.string().required(),
+  totalVersions: Joi.number().integer().min(1).required(),
+  items: Joi.array().items(versionSchema).min(1).required()
+})
+  .unknown(true)
+  .required()
+
+/**
+ * Every version of one Operator journey record, newest first
+ * (`GET /admin/operator-journey/{type}/{entityId}/versions`,
+ * docs/openapi/admin-api.yaml in epr-register-enrol-backend). The response
+ * must name the record asked for, list exactly `totalVersions` versions with
+ * distinct numbers, and mark exactly one as current; anything else is a
+ * response this service can't show, not a list to tidy up. Each version's
+ * `lastChange.changedBy` is personal data: mask it before showing it.
+ *
+ * @param {{ path: string }} recordType a versioned record type
+ * @param {string} entityId the record's `id` in a search row
+ * @param {import('pino').Logger} logger the request's logger, for failures
+ * @returns {Promise<{ ok: true, totalVersions: number, versions: object[] } | { ok: false, notFound?: true }>}
+ */
+export async function getOperatorJourneyVersions(recordType, entityId, logger) {
+  const logPath = `${recordType.path}/{entityId}/versions`
+  const result = await signedGet(
+    `${recordType.path}/${encodeURIComponent(entityId)}/versions`,
+    logger,
+    { logPath, schema: versionsSchema, isNotFound: isRecordNotFound }
+  )
+  if (!result.ok) {
+    return result
+  }
+  const { body } = result
+  const numbers = new Set(body.items.map(({ version }) => version))
+  const sound =
+    body.entityId === entityId &&
+    body.totalVersions === body.items.length &&
+    numbers.size === body.items.length &&
+    body.items.filter(({ isCurrent }) => isCurrent).length === 1
+  if (!sound) {
+    logger.error(
+      `epr-register-enrol-backend GET ${logPath} returned versions that do not add up`
+    )
+    return { ok: false }
+  }
+  return { ok: true, totalVersions: body.totalVersions, versions: body.items }
+}
+
+/**
+ * Read one Operator journey document exactly as stored
+ * (`GET /admin/operator-journey/{type}/{id}`), by a version's `id` from
+ * the versions list, or by the organisation's `id`. The document is relaxed
+ * extended JSON and holds personal data: never log it. It must be the
+ * document asked for.
+ *
+ * @param {{ path: string }} recordType
+ * @param {string} id
+ * @param {import('joi').Schema} schema what the type's document must hold, besides an `_id`
+ * @param {import('pino').Logger} logger the request's logger, for failures
+ * @returns {Promise<{ ok: true, document: object } | { ok: false, notFound?: true }>}
+ */
+export async function getOperatorJourneyDocument(
+  recordType,
+  id,
+  schema,
+  logger
+) {
+  const logPath = `${recordType.path}/{id}`
+  const result = await signedGet(
+    `${recordType.path}/${encodeURIComponent(id)}`,
+    logger,
+    {
+      logPath,
+      schema: schema.keys({
+        _id: Joi.object({ $oid: Joi.string().required() })
+          .unknown(true)
+          .required()
+      }),
+      isNotFound: isRecordNotFound
+    }
+  )
+  if (!result.ok) {
+    return result
+  }
+  if (result.body._id.$oid !== id) {
+    logger.error(
+      `epr-register-enrol-backend GET ${logPath} returned another document than the one asked for`
+    )
+    return { ok: false }
+  }
+  return { ok: true, document: result.body }
+}

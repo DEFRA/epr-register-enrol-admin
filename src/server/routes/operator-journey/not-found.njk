@@ -1,0 +1,13 @@
+{% extends 'layouts/page.njk' %}
+
+{% block content %}
+  <h1 class="govuk-heading-l">{{ what }} not found</h1>
+  <p class="govuk-body" data-testid="not-found">
+    {%- if what == "Version" -%}
+      This record has no such version.
+    {%- else -%}
+      No Operator journey record has the ID <span class="app-details__reference">{{ id }}</span>.
+    {%- endif -%}
+  </p>
+  <p class="govuk-body">Check the link, or <a class="govuk-link" href="/search">search for the record</a>.</p>
+{% endblock %}

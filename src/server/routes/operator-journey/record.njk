@@ -1,0 +1,149 @@
+{% extends 'layouts/page.njk' %}
+
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "partials/copy/macros.njk" import copyButton, copyIcon %}
+
+{# The Operator journey Record page (RA-754): one record's current version, #}
+{# and for a versioned type every version beside it. Laid out as the work #}
+{# item page is: the document in tabs, the core details beside them. #}
+
+{% block content %}
+  {% if unavailable.length %}
+    {% set unavailableHtml %}
+      {% for message in unavailable %}
+        <p class="govuk-notification-banner__heading">{{ message }}</p>
+      {% endfor %}
+    {% endset %}
+    {{ govukNotificationBanner({
+      titleText: "Important",
+      html: unavailableHtml,
+      attributes: { "data-testid": "unavailable" }
+    }) }}
+  {% endif %}
+
+  <p class="govuk-visually-hidden" aria-live="polite" data-copy-status></p>
+
+  <div class="app-record-heading">
+    <span class="govuk-caption-l" data-testid="record-caption">Operator journey · {{ typeCaption }}</span>
+    <h1 class="govuk-heading-l app-record__heading">{{ heading }}</h1>
+    {% if lines %}
+      <button type="button" class="app-copy app-copy--link govuk-link" data-copy-page-link data-testid="copy-link" hidden>
+        {{ copyIcon() }}
+        Copy link to this page
+      </button>
+    {% endif %}
+  </div>
+
+  {% if lines %}
+    {% set documentPanel %}
+      {% if caption %}
+        <p class="govuk-body-s" data-testid="version-caption">{{ caption }}</p>
+      {% endif %}
+      <p class="govuk-body-s">The document as stored. People’s names and email addresses are masked.</p>
+      <pre class="app-document" data-testid="document" tabindex="0"><code>
+        {%- for line in lines -%}
+          {{ line.indent }}{% if line.key is defined %}<span class="app-document__key">{{ line.key | dump }}</span>: {% endif -%}
+          <span class="app-document__{{ line.type }}">{{ line.text }}</span>
+          {%- if line.enumName %} <span class="app-document__enum">{{ line.enumName }}</span>{% endif -%}
+          {%- if line.comma %},{% endif -%}
+          {{ "\n" }}
+        {%- endfor -%}
+      </code></pre>
+    {% endset %}
+
+    <div class="govuk-grid-row">
+      <div class="govuk-grid-column-two-thirds">
+        {% if versions %}
+          {# GOV.UK Tabs, written out rather than through govukTabs: the macro #}
+          {# re-indents each panel's HTML, which would shift the document's #}
+          {# lines in its <pre>. #}
+          <div class="govuk-tabs" data-module="govuk-tabs" data-testid="record-tabs">
+            <h2 class="govuk-tabs__title">Contents</h2>
+            <ul class="govuk-tabs__list">
+              <li class="govuk-tabs__list-item govuk-tabs__list-item--selected">
+                <a class="govuk-tabs__tab" href="#document">{{ documentTab }}</a>
+              </li>
+              <li class="govuk-tabs__list-item">
+                <a class="govuk-tabs__tab" href="#versions">Versions</a>
+              </li>
+            </ul>
+            <div class="govuk-tabs__panel" id="document">
+              <h2 class="govuk-visually-hidden">{{ documentTab }}</h2>
+              {{ documentPanel | safe }}
+            </div>
+            <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="versions">
+              <h2 class="govuk-heading-m">Versions</h2>
+              <table class="govuk-table" data-testid="versions">
+                <caption class="govuk-table__caption govuk-visually-hidden">Every version of this record, newest first</caption>
+                <thead class="govuk-table__head">
+                  <tr class="govuk-table__row">
+                    <th scope="col" class="govuk-table__header">Version</th>
+                    <th scope="col" class="govuk-table__header">Valid from</th>
+                    <th scope="col" class="govuk-table__header">Valid to</th>
+                    <th scope="col" class="govuk-table__header">Change reason</th>
+                    <th scope="col" class="govuk-table__header">Changed by</th>
+                    <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Action</span></th>
+                  </tr>
+                </thead>
+                <tbody class="govuk-table__body">
+                  {% for row in versions %}
+                    <tr class="govuk-table__row" data-testid="version-row">
+                      <td class="govuk-table__cell">
+                        {{ row.version }}
+                        {% if row.isCurrent %}{{ govukTag({ text: "Current", classes: "govuk-tag--green" }) }}{% endif %}
+                      </td>
+                      <td class="govuk-table__cell">{{ row.validFrom }}</td>
+                      <td class="govuk-table__cell">{% if row.validTo %}{{ row.validTo }}{% else %}<span class="govuk-hint govuk-!-margin-bottom-0">Not ended</span>{% endif %}</td>
+                      <td class="govuk-table__cell">{{ row.reason }}</td>
+                      <td class="govuk-table__cell">{% if row.changedBy %}{{ row.changedBy }}{% else %}<span class="govuk-hint govuk-!-margin-bottom-0">Not recorded</span>{% endif %}</td>
+                      <td class="govuk-table__cell"><a class="govuk-link" href="{{ row.href }}">View<span class="govuk-visually-hidden"> version {{ row.version }}</span></a></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        {% else %}
+          <h2 class="govuk-heading-m">Document</h2>
+          {{ documentPanel | safe }}
+        {% endif %}
+      </div>
+
+      <div class="govuk-grid-column-one-third">
+        <section class="app-panel app-panel--details" data-testid="core-details" aria-labelledby="core-details-heading">
+          <h2 class="govuk-heading-m" id="core-details-heading">Core details</h2>
+          <dl class="app-details app-details--stacked">
+            {% if details.status %}
+              <div class="app-details__item">
+                <dt class="govuk-heading-s govuk-!-margin-bottom-1">Status</dt>
+                <dd class="govuk-!-margin-left-0">
+                  <span>
+                    {{- govukTag(details.status) -}}
+                    <span class="govuk-caption-s app-details__caption" data-testid="status-since">Changed {{ details.status.since }}</span>
+                  </span>
+                  {{ copyButton(details.status.text, "status") }}
+                </dd>
+              </div>
+            {% endif %}
+            {% for row in details.rows %}
+              <div class="app-details__item">
+                <dt class="govuk-heading-s govuk-!-margin-bottom-1">{{ row.key }}</dt>
+                <dd class="govuk-body govuk-!-margin-bottom-0 govuk-!-margin-left-0">
+                  {%- if row.value -%}
+                    <span{% if row.reference %} class="app-details__reference"{% endif %}>{{ row.value }}</span>
+                    {{ copyButton(row.value, row.key | lower) }}
+                  {%- elif row.unavailable -%}
+                    <span class="govuk-hint govuk-!-margin-bottom-0">Unavailable</span>
+                  {%- else -%}
+                    <span class="govuk-hint govuk-!-margin-bottom-0">None</span>
+                  {%- endif -%}
+                </dd>
+              </div>
+            {% endfor %}
+          </dl>
+        </section>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

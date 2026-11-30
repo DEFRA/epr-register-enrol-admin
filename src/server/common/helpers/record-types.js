@@ -24,18 +24,20 @@ import { ukDateTime } from './uk-date-time.js'
  */
 
 /**
- * Where an Operator journey record's page is: `/operator-journey/{type}/{id}`.
- * The page is RA-754's; until it ships, the link returns 404 (Tom's decision
- * for AC10). The namespace keeps these apart from the Legacy record pages at
+ * Where an Operator journey record's page is: `/operator-journey/{type}/{id}`
+ * (RA-754). The namespace keeps these apart from the Legacy record pages at
  * `/accreditation-applications/{reference}`, whose segment an Operator
  * journey type shares.
  *
  * @param {{ value: string }} type its record type
- * @param {{ id: string }} item as the backend sends it
+ * @param {string} id the record's `id` in a search row
+ * @param {number} [version] one version of it, when not the current one
  * @returns {string}
  */
-const operatorJourneyRecordHref = (type, item) =>
-  `/operator-journey/${type.value}/${encodeURIComponent(item.id)}`
+export const operatorJourneyRecordHref = (type, id, version) =>
+  `/operator-journey/${type.value}/${encodeURIComponent(id)}${
+    version === undefined ? '' : `?version=${version}`
+  }`
 
 // Shown for an organisation name or number the backend holds none of: ReEx
 // can leave either unset, and the backend's contract has them null then.
@@ -137,6 +139,7 @@ const materialFilter = {
  * @property {string} value its `type` in this page's URL
  * @property {string} text its name in the record type choice
  * @property {boolean} inUrl whether its links name it (the Legacy type is what a URL with no type means, so its links don't)
+ * @property {boolean} [versioned] whether the type keeps every version of a record, so its record page has a Versions tab (an Operator journey type only)
  * @property {string} title the page's title and heading for it
  * @property {{ one: string, many: string }} noun what one and many of it are called
  * @property {{ one: string, many: string }} counted what the "Showing" line counts
@@ -263,7 +266,7 @@ const LEGACY = {
  * noticed. The search carries on (Tom's decision, RA-753: "Show as stored +
  * log").
  */
-function statusCell(type, item, logger) {
+export function statusCell(type, item, logger) {
   const known = type.statuses.find(({ value }) => value === item.status)
   if (known) {
     return { tag: { text: known.text, classes: known.classes } }
@@ -308,7 +311,7 @@ const fieldOf = (item, field) =>
   field.split('.').reduce((value, key) => value[key], item)
 
 // A value as held: null for null, or for a string that is blank.
-const held = (value) =>
+export const held = (value) =>
   typeof value === 'string' && value.trim() === '' ? null : value
 
 // An Operator journey type, from what makes it different. One results row
@@ -317,6 +320,7 @@ const held = (value) =>
 // organisation's name (masked, Tom's decision for AC14) and number, and when
 // it last changed. Nothing else from the item reaches the page.
 function operatorJourneyType({
+  versioned,
   noun,
   searchFields: fields,
   filters,
@@ -327,6 +331,7 @@ function operatorJourneyType({
   const type = {
     ...rest,
     inUrl: true,
+    versioned,
     statuses,
     title: `Search Operator journey ${noun.many}`,
     noun,
@@ -355,7 +360,7 @@ function operatorJourneyType({
     return [
       {
         text: String(held(fieldOf(item, reference.field)) ?? item.id),
-        href: operatorJourneyRecordHref(type, item),
+        href: operatorJourneyRecordHref(type, item.id),
         classes: 'app-results__ref-cell'
       },
       // Every type with statuses has a Status column, so a cell for each row.
@@ -382,6 +387,7 @@ export const RECORD_TYPES = [
   LEGACY,
   operatorJourneyType({
     value: 'accreditations',
+    versioned: true,
     text: 'Operator journey: accreditations',
     noun: { one: 'accreditation', many: 'accreditations' },
     path: '/admin/operator-journey/accreditations',
@@ -418,6 +424,7 @@ export const RECORD_TYPES = [
   }),
   operatorJourneyType({
     value: 'accreditation-applications',
+    versioned: true,
     text: 'Operator journey: accreditation applications',
     noun: {
       one: 'accreditation application',
@@ -447,6 +454,7 @@ export const RECORD_TYPES = [
   }),
   operatorJourneyType({
     value: 'registrations',
+    versioned: true,
     text: 'Operator journey: registrations',
     noun: { one: 'registration', many: 'registrations' },
     path: '/admin/operator-journey/registrations',
@@ -467,6 +475,7 @@ export const RECORD_TYPES = [
   }),
   operatorJourneyType({
     value: 'organisations',
+    versioned: false,
     text: 'Operator journey: organisations',
     noun: { one: 'organisation', many: 'organisations' },
     path: '/admin/operator-journey/organisations',
@@ -487,6 +496,7 @@ export const RECORD_TYPES = [
   }),
   operatorJourneyType({
     value: 'overseas-sites',
+    versioned: true,
     text: 'Operator journey: overseas reprocessing sites',
     noun: {
       one: 'overseas reprocessing site',

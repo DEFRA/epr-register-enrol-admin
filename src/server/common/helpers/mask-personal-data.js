@@ -15,12 +15,18 @@
 // Legacy documents: fullName, contactName and organisationName. Work items (management-be's
 // WorkItemResponse and the audit details and payloads it writes): the
 // caseworkers and operators named on the case, as well as fullName and
-// contactName in the payload.
+// contactName in the payload. Operator journey documents (RA-754; the
+// backend's DomainModel entities): an organisation's name and trading name, a
+// partnership's partners' names (all `name`; Partner.Name), and who changed a
+// version (lastChange.changedBy), which holds a user's name or ID.
 const NAME_FIELDS = new Set(
   [
     'fullName',
     'contactName',
     'organisationName',
+    'name',
+    'tradingName',
+    'changedBy',
     'assignedToName',
     'createdByName',
     'assigneeName',
@@ -33,8 +39,15 @@ const NAME_FIELDS = new Set(
     'spotCheckConfirmedBy'
   ].map((name) => name.toLowerCase())
 )
+// `name` is a person's or a sole trader's name wherever the Operator journey
+// stores one (an organisation's, a partnership's partners'), except in a
+// registration journey's `sections`, where it is the section's own title.
+// Any other `name` is masked, so a new one is hidden until it is cleared.
+const NOT_A_NAME_UNDER = { name: new Set(['sections']) }
 const isEmailField = (key) => key.toLowerCase().endsWith('email')
-const isNameField = (key) => NAME_FIELDS.has(key.toLowerCase())
+const isNameField = (key, parent) =>
+  NAME_FIELDS.has(key.toLowerCase()) &&
+  !NOT_A_NAME_UNDER[key.toLowerCase()]?.has(parent)
 // An email address under any field: user IDs and notification recipients
 // can be one.
 const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+$/
@@ -70,21 +83,22 @@ function maskEmail(email) {
  *
  * @param {unknown} value
  * @param {string} [key] the field the value is under
+ * @param {string} [parent] the field the object holding this one is under
  * @returns {unknown}
  */
-export function maskPersonalData(value, key = '') {
+export function maskPersonalData(value, key = '', parent = '') {
   if (typeof value === 'string') {
     if (isEmailField(key) || isEmailAddress(value)) {
       return maskEmail(value)
     }
-    return isNameField(key) ? maskName(value) : value
+    return isNameField(key, parent) ? maskName(value) : value
   }
   if (Array.isArray(value)) {
-    return value.map((item) => maskPersonalData(item, key))
+    return value.map((item) => maskPersonalData(item, key, parent))
   }
   if (value && typeof value === 'object') {
     return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [k, maskPersonalData(v, k)])
+      Object.entries(value).map(([k, v]) => [k, maskPersonalData(v, k, key)])
     )
   }
   return value

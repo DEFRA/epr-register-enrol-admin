@@ -139,4 +139,56 @@ describe('Masking personal data', () => {
 
     expect(maskPersonalData(document)).toEqual(document)
   })
+
+  test("masks the names the Operator journey documents hold (RA-754): an organisation's name and trading name, its partners' names and who changed a version", () => {
+    expect(
+      maskPersonalData({
+        name: 'Mary Clarke Recycling',
+        tradingName: 'Clarke Waste',
+        partnership: {
+          type: 'ltd',
+          partners: [
+            { name: 'Pat Lee', type: 'individual' },
+            { name: 'Bright Metals Ltd', type: 'company' }
+          ]
+        },
+        users: [{ fullName: 'Sam Operator', email: 'sam@example.org' }],
+        lastChange: { reason: 'ReExRefresh', changedBy: 'Morgan Caseworker' }
+      })
+    ).toEqual({
+      name: 'M*** C***** R********',
+      tradingName: 'C***** W****',
+      partnership: {
+        type: 'ltd',
+        partners: [
+          { name: 'P** L**', type: 'individual' },
+          { name: 'B***** M***** L**', type: 'company' }
+        ]
+      },
+      users: [{ fullName: 'S** O*******', email: 's***@e******.org' }],
+      lastChange: { reason: 'ReExRefresh', changedBy: 'M***** C*********' }
+    })
+  })
+
+  test("leaves a registration journey section's own name as stored, but masks a name anywhere else in the sections", () => {
+    expect(
+      maskPersonalData({
+        details: {
+          sections: [
+            { name: 'Site details', status: 'Completed' },
+            { name: 'Contact details', status: 'NotStarted' }
+          ]
+        },
+        other: { sections: { owner: { name: 'Pat Lee' } } }
+      })
+    ).toEqual({
+      details: {
+        sections: [
+          { name: 'Site details', status: 'Completed' },
+          { name: 'Contact details', status: 'NotStarted' }
+        ]
+      },
+      other: { sections: { owner: { name: 'P** L**' } } }
+    })
+  })
 })

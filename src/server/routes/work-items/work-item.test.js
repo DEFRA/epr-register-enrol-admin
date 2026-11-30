@@ -700,6 +700,31 @@ describe('Viewing a case management work item', () => {
       expect(document).toContain('  "slaState": "OnTrack",\n')
     })
 
+    test('masks a payload field called name, tradingName or changedBy (RA-754: the shared masker now treats them as names)', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              {},
+              {
+                partner: {
+                  name: 'Pat Lee',
+                  tradingName: 'Lee Glass',
+                  changedBy: 'Sam Support'
+                }
+              }
+            )
+          )
+      })
+
+      const { response, $ } = await get(PAGE)
+
+      expect(documentText($)).toContain('"name": "P** L**"')
+      for (const value of ['Pat Lee', 'Lee Glass', 'Sam Support']) {
+        expect(response.payload).not.toContain(value)
+      }
+    })
+
     test('shows an extended JSON value as the object management-be sent, not as a Mongo shell value', async () => {
       useFakeWorkItem({
         workItem: () =>

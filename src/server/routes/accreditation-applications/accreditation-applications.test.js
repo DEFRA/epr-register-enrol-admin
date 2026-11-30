@@ -361,6 +361,28 @@ describe('Viewing a Legacy accreditation application', () => {
         '"siteAddress": "Unit 4, Furnace Industrial Estate, Glasgow"'
       )
     })
+    test('masks a field called name, tradingName or changedBy wherever a stored document holds one (RA-754: the shared masker now treats them as names)', async () => {
+      useFakeRecord(() =>
+        HttpResponse.json(
+          storedApplication({
+            retiredField: {
+              name: 'Pat Lee',
+              tradingName: 'Lee Glass',
+              changedBy: 'Sam Support'
+            }
+          })
+        )
+      )
+
+      const { response, $ } = await get(PAGE)
+
+      expect($('[data-testid="document"]').text()).toContain(
+        '"name": "P** L**"'
+      )
+      for (const value of ['Pat Lee', 'Lee Glass', 'Sam Support']) {
+        expect(response.payload).not.toContain(value)
+      }
+    })
   })
 
   describe('auditing', () => {

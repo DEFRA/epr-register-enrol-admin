@@ -205,6 +205,41 @@ describe('Viewing an Operator journey record', () => {
       expect(errorLogs(logs)).toEqual([])
     })
 
+    test('from a direct link with the id in capitals: is the same record, and the page uses the lower-case id the backend states', async () => {
+      const backend = serve()
+
+      const { response, $ } = await get(
+        `/operator-journey/accreditations/${ENTITY.toUpperCase()}`
+      )
+
+      expect(response.statusCode).toBe(200)
+      expect(text($, 'h1')).toBe('A27ER5001120018PL')
+      expect($('[data-testid="unavailable"]')).toHaveLength(0)
+      expect(backend.versions.map(({ url }) => new URL(url).pathname)).toEqual([
+        `${API}/accreditations/${ENTITY}/versions`
+      ])
+      expect(
+        $('[data-testid="version-row"] a')
+          .map((_i, a) => $(a).attr('href'))
+          .get()
+      ).toEqual([
+        `${PAGE}#document`,
+        `${PAGE}?version=3#document`,
+        `${PAGE}?version=2#document`,
+        `${PAGE}?version=1#document`
+      ])
+      expect(errorLogs(logs)).toEqual([])
+      expect(viewAudits()).toEqual([
+        expect.objectContaining({
+          context: {
+            recordType: 'accreditations',
+            id: ENTITY,
+            outcome: 'found'
+          }
+        })
+      ])
+    })
+
     test('offers "Copy link to this page", hidden until the browser can copy (AC03)', async () => {
       serve()
 

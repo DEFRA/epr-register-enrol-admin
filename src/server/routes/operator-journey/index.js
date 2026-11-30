@@ -118,7 +118,7 @@ async function coreDetails({ type, page, current, versions }, logger) {
   }
 }
 
-const versionRow = (type, recordId, { id, ...v }) => ({
+const versionRow = (type, recordId, v) => ({
   version: v.version,
   isCurrent: v.isCurrent,
   validFrom: ukDateTimeText(v.validFrom),

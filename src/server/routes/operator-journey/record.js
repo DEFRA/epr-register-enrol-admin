@@ -13,8 +13,13 @@ import { ukDateTime } from '#/server/common/helpers/uk-date-time.js'
  */
 
 // What a record id in the URL may be: an ObjectId, 24 hex characters, as the
-// backend takes it. Anything else is not found without asking it.
-export const recordIdParam = Joi.string().pattern(/^[\da-f]{24}$/i)
+// backend takes it. Anything else is not found without asking it. An id typed
+// in capitals is the same record, but the backend states ids in lower case and
+// the page compares them as text, so the id is lower-cased here, once, and
+// that is the id the page asks the backend for, compares, audits and links.
+export const recordIdParam = Joi.string()
+  .lowercase()
+  .pattern(/^[\da-f]{24}$/)
 
 export const recordQuery = Joi.object({
   version: Joi.number().integer().min(1).max(Number.MAX_SAFE_INTEGER)

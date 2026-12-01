@@ -123,16 +123,16 @@ function mappingsFor(states, mapping, logger) {
 
 // The results table: a row for each work item, and the page's totals and
 // pagination.
-function searchResults(search, criteria, context, logger) {
+function searchResults(found, criteria, context, logger) {
   return {
-    rows: search.page.items.map((item) => workItemRow(item, context, logger)),
+    rows: found.page.items.map((item) => workItemRow(item, context, logger)),
     ...resultsSummary(
       criteria,
       {
-        pageNumber: search.page.page,
-        limit: search.page.pageSize,
-        totalItems: search.page.totalCount,
-        itemCount: search.page.items.length
+        pageNumber: found.page.page,
+        limit: found.page.pageSize,
+        totalItems: found.page.totalCount,
+        itemCount: found.page.items.length
       },
       workItemsHref
     )

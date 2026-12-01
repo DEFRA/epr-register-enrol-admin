@@ -21,8 +21,18 @@ const NUMBERED_ENUMS = {
 
 // A GUID stored as a standard UUID (BSON binary subtype 4), as its usual
 // 8-4-4-4-12 text.
-// Where the hyphens go in its 32 hex digits.
-const UUID_HYPHEN_OFFSETS = [8, 12, 16, 20]
+// Where the hyphens go in its 32 hex digits: after each of its first four
+// fields (RFC 9562), the last field running to the end.
+const AFTER_TIME_LOW = 8
+const AFTER_TIME_MID = 12
+const AFTER_TIME_HIGH = 16
+const AFTER_CLOCK_SEQ = 20
+const UUID_HYPHEN_OFFSETS = [
+  AFTER_TIME_LOW,
+  AFTER_TIME_MID,
+  AFTER_TIME_HIGH,
+  AFTER_CLOCK_SEQ
+]
 
 function uuid(base64) {
   const hex = Buffer.from(base64, 'base64').toString('hex')

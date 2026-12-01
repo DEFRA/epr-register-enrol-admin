@@ -10,7 +10,7 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
 const serviceId = 'epr-register-enrol-admin'
 
 const fourHoursMs = 14400000
-const oneYearMs = 1000 * 60 * 60 * 24 * 365
+const oneYearMs = 31536000000 // 365 days
 const oneWeekMs = 604800000
 
 const isProduction = process.env.NODE_ENV === 'production'

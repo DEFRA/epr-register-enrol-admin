@@ -55,7 +55,6 @@ const SEARCH_FIELDS = Object.fromEntries(
     ['orsId', 'ORS ID', 'ORS ID'],
     ['organisationNumber', 'Organisation number'],
     ['organisationName', 'Organisation name'],
-    // RA-834 spike: payments.
     ['paymentReference', 'Payment reference'],
     ['submissionReference', 'Submission reference'],
     ['organisation', 'Organisation ID'],
@@ -382,7 +381,7 @@ function operatorJourneyType({
   return type
 }
 
-// RA-834 spike: a payment's status words and colours, as the backend stores them.
+// RA-600: a payment's status words and colours, as the backend stores them.
 const PAYMENT_STATUSES = [
   { value: 'Created', text: 'Created', classes: 'govuk-tag--blue' },
   { value: 'InProgress', text: 'In progress', classes: 'govuk-tag--blue' },
@@ -409,8 +408,11 @@ const pounds = (pence) =>
     pence / 100
   )
 
+// The payments record type's value, as /search?type= and the navigation have it.
+export const PAYMENTS_TYPE = 'payments'
+
 /**
- * RA-834 spike: the payments epr-register-enrol-backend has recorded: GOV.UK Pay
+ * RA-600: the payments epr-register-enrol-backend has recorded: GOV.UK Pay
  * card attempts and offline payments recorded when an application was duly
  * made. One row is the payment, its method, status, amount, the applications
  * it covers and when it was made. No card or personal data reaches the page:
@@ -419,7 +421,7 @@ const pounds = (pence) =>
  * @type {RecordType}
  */
 const PAYMENTS = {
-  value: 'payments',
+  value: PAYMENTS_TYPE,
   text: 'Payments',
   inUrl: true,
   title: 'Search payments',
@@ -481,7 +483,7 @@ const PAYMENTS = {
         : `Offline · ${item.offlineChannel ?? NOT_HELD}`
     return [
       {
-        text: item.paymentReference ?? item.paymentId,
+        text: held(item.paymentReference) ?? item.paymentId,
         hint: method,
         classes: 'app-results__ref-cell'
       },
@@ -493,7 +495,9 @@ const PAYMENTS = {
       {
         text:
           item.applications
-            .map((a) => a.applicationReference ?? a.label ?? NOT_HELD)
+            .map(
+              (a) => held(a.applicationReference) ?? held(a.label) ?? NOT_HELD
+            )
             .join(', ') || NOT_HELD,
         hint: item.submissionReference ?? undefined
       },

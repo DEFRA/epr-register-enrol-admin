@@ -6,8 +6,7 @@ import { createLogger } from '#/server/common/helpers/logging/logger.js'
 import { hasRequiredRole } from '#/server/common/helpers/auth/user-session.js'
 import { RECORD_PATH } from '#/server/common/helpers/legacy-application.js'
 import { WORK_ITEMS_PATH } from '#/server/common/helpers/case-management.js'
-
-const PAYMENTS_TYPE = 'payments'
+import { PAYMENTS_TYPE } from '#/server/common/helpers/record-types.js'
 
 const logger = createLogger()
 const assetPath = config.get('assetPath')
@@ -55,7 +54,6 @@ export function context(request) {
                 request.query?.type !== PAYMENTS_TYPE) ||
               request.path.startsWith(`${RECORD_PATH}/`)
           },
-          // RA-834 spike: the payments search, a record type of /search.
           {
             href: `/search?type=${PAYMENTS_TYPE}`,
             text: 'Payments',

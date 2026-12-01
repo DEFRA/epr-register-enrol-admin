@@ -21,9 +21,6 @@ import {
 
 vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
 
-// RA-834 spike: the payments search, a record type of /search, with its own
-// item in the service navigation.
-
 const API = '/admin/payments'
 
 const payment = (overrides = {}) => ({
@@ -110,7 +107,7 @@ describe('Searching payments', () => {
     expect($('h1').text()).toBe('Search payments')
   })
 
-  test('lists each payment with its status, amount, applications and organisation, newest first', async () => {
+  test('lists each payment with its status, amount, applications and organisation, with the most recent first hint', async () => {
     useFakeOperatorJourney(API, () =>
       resultsPage([
         payment(),
@@ -131,7 +128,9 @@ describe('Searching payments', () => {
           status: 'Declined',
           paid: false,
           paidAmountPence: null,
-          attempt: 1
+          attempt: 1,
+          paymentReference: '',
+          applications: [{ applicationReference: '', label: 'ORS update' }]
         })
       ])
     )
@@ -139,6 +138,9 @@ describe('Searching payments', () => {
     const { response, $ } = await get('/search?type=payments')
 
     expect(response.statusCode).toBe(200)
+    expect($('.app-results-heading .govuk-hint').text().trim()).toBe(
+      'Most recent first'
+    )
     expect(
       $('[data-testid="results"] thead th')
         .map((_i, cell) => $(cell).text().trim())
@@ -165,7 +167,11 @@ describe('Searching payments', () => {
       'Received',
       '£328.00 EA'
     ])
-    expect(rows[2][1]).toBe('Declined')
+    expect(rows[2].slice(0, 2)).toEqual([
+      'declined GOV.UK Pay · attempt 1',
+      'Declined'
+    ])
+    expect(rows[2][3]).toMatch(/^ORS update/)
   })
 
   test('sends the search and every filter to the backend as the form has them', async () => {

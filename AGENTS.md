@@ -42,10 +42,12 @@ picking one silently.
 
 - Server-side rendered hapi frontend: Nunjucks views, GOV.UK Frontend, sessions
   in Redis. No client-side app.
-- It will read from two Reg-Accred backends (no backend client exists yet).
-  More may follow.
-  - **Accreditation API**: `DEFRA/epr-register-enrol-backend` (operator journey data).
-  - **Case Management API**: `DEFRA/epr-register-enrol-management-be`.
+- It reads from two Reg-Accred backends. More may follow.
+  - **Accreditation API**: `DEFRA/epr-register-enrol-backend` (operator journey
+    data). The client is `src/server/common/helpers/backend-api/` (RA-740).
+  - **Case Management API**: `DEFRA/epr-register-enrol-management-be` (case
+    management work items). The client is
+    `src/server/common/helpers/backend-api/management-api.js` (RA-751).
 - Internal only: served on `*.cdp-int.defra.cloud` URLs, reachable over the
   CDP VPN. There is no public route.
 - Users hold SC clearance. That is a people and process control; the code
@@ -72,6 +74,63 @@ happens, add the endpoint to the backend that owns the data, designed as a
 general read endpoint that other consumers can use later. Name it for what it
 returns, not for the Admin UI.
 
+An endpoint that only internal tooling such as this one should call (for
+example, one returning records as stored, personal data included) goes under
+`/admin/` on the backend, with its own OpenAPI spec, apart from the API other
+services use. `epr-register-enrol-backend`'s is `docs/openapi/admin-api.yaml`.
+
+### The Regulator view is a copy of management-fe's
+
+A work item's Regulator view (RA-752 AC09) shows a work item laid out as
+Case management shows it, so it reuses
+[`DEFRA/epr-register-enrol-management-fe`](https://github.com/DEFRA/epr-register-enrol-management-fe)'s
+view code. There is no shared package to import it from, so it is a copy, of
+management-fe `origin/main` at **`0bd3b85`**:
+
+- `src/server/routes/work-items/regulator-view/`: every file but
+  `regulator-view.js`, `work-item-types.js` and `assignment.js`, which are
+  built from several management-fe files (each header names them), and
+  `regulator-view.test.js`, which is the Admin UI's own;
+- `src/server/common/components/case-header/` and `case-tabs/`;
+- `src/server/common/templates/partials/work-items/summary-macros.njk`, and
+  `regulator-view.njk`, built from several management-fe templates;
+- `src/config/nunjucks/filters/format-date.js` and its test;
+- `src/client/images/defra-logo-wide.svg`, the logo in management-fe's
+  header;
+- `test-helpers/real-operator-submission-payload.js`, which the ported tests
+  read.
+
+The Regulator view styles in `src/client/stylesheets/components/_work-item.scss`
+follow management-fe's, in its colours, but are written again, not copied:
+compare them by class name.
+
+The Regulator view is read-only. It shows management-fe's header (the Defra
+logo and the service navigation, with "Work items" and "Sign out" as text, not
+links), the case header and tabs, and the right-hand panels' text only: who
+the work item is assigned to, the closed line, and the Outcome panel. It
+leaves out everything that changes a work item: every action, button, form
+and link in the right-hand panels (assigning, the due date, the decision and
+contact steps, Query, Withdraw), and the actions panel itself while the work
+item is open. `regulator-view.njk`'s header lists all of it.
+
+Each file's header names its management-fe source and lists every change the
+Admin UI makes to it, besides import paths. Comments copied from
+management-fe describe management-fe: a file, layer or beads id named in one
+is management-fe's unless the comment says otherwise.
+
+To bring the copy up to date with management-fe:
+
+1. Fetch management-fe and list what changed in each source file since the
+   copy: `git -C <management-fe> diff 0bd3b85 origin/main -- <source path>`
+   (the paths are in the headers).
+2. Apply each change to the copy, keeping the changes its header lists.
+3. Diff each copy against its source,
+   `diff <(git -C <management-fe> show origin/main:<source path>) <copy>`,
+   and check that every difference other than an import path is in its
+   header.
+4. Change `0bd3b85` to the new commit in every header and here, and run the
+   tests.
+
 ## Auth: user auth and service-to-service auth are separate
 
 Keep the two apart in code, config and conversation.
@@ -79,8 +138,10 @@ Keep the two apart in code, config and conversation.
 - **User auth** answers "who is using the Admin UI?". Microsoft Entra ID
   sign-in, app role `Waste.SupportUser.ReadOnly`, group `AG-EPR-SUPPORT`.
   Every route must require an authenticated user with the role; access is denied
-  by default and a route opts out only for platform needs (`/health`, static
-  assets).
+  by default. The only exceptions are the reviewed public list in
+  `src/server/plugins/route-protection.test.js`: platform needs (`/health`,
+  static assets, the favicon), home (which only redirects), the sign-in and
+  sign-out pages, and the cookie pages.
 - **Service-to-service auth** answers "is this caller the Admin UI?". The
   Admin UI calls each backend as itself, using a client ID and an HMAC
   signature, with read-only credentials in production. The user's Entra token
@@ -94,21 +155,46 @@ admin-services guide lists forwarding the user's Entra token to the backend.
 We have chosen HMAC deliberately, so the backends never have to accept or
 validate a user token.
 
-Neither is built yet: user auth arrives with RA-738, service-to-service auth
-with the first backend integration.
+**User auth is built** (RA-738):
 
-Reuse what the team already has before writing new code. When building either
-side, start from these and copy or extract them, rather than writing a second
-version that will drift:
+- `openid-client` runs the sign-in (authorisation code with PKCE, state and
+  nonce) and token refresh. It checks the ID token; the user's roles come
+  from its `roles` claim.
+- The session lives in Redis through yar. `src/server/plugins/auth.js` makes
+  every route need the role by default.
+- `AUTH_PROVIDER` picks the stub, the Defra Dev tenant or the Defra tenant;
+  see [docs/environments.md](docs/environments.md).
+- A new route needs nothing to be protected. Making one public means
+  `auth: false` (or `publicRoute`, to show who is signed in) plus an entry,
+  with its reason, in `route-protection.test.js`.
 
-- HMAC request signing and the backend client:
-  `epr-register-enrol-management-fe`,
-  `src/server/common/helpers/backend-api/` (`sign-request.js`,
-  `backend-api.js`).
-- Entra ID sign-in, and its stub for local use:
-  `epr-register-enrol-management-fe`, `src/server/common/helpers/auth/`.
-- A stand-in Entra ID for local and non-production use:
-  `DEFRA/epr-register-enrol-entra-stub`.
+Reuse what the team already has rather than writing a second version that will
+drift: HMAC request signing and the backend client in
+`epr-register-enrol-management-fe`, `src/server/common/helpers/backend-api/`
+(`sign-request.js`, `backend-api.js`).
+
+**Service-to-service auth is built** for both backends, in
+`src/server/common/helpers/backend-api/`: one signer (`sign-request.js`) and
+one signed GET (`signed-get.js`) that each backend's client
+(`backend-api.js`, `management-api.js`) calls with its own URL, secret and
+trust headers. The signing follows management-fe's. It signs the six-line v3
+payload when a call sends no role or nation, and the eight-line one (role and
+nation after the user name) when it sends either, as management-be's
+`ClientIdAuthenticationHandler.ComputeSignature` chooses (its ADR-0007).
+
+- `epr-register-enrol-backend` is called as the Admin UI alone: client ID,
+  empty user lines, six-line form, as its `ServiceClientAuthenticationHandler`
+  checks.
+- `epr-register-enrol-management-be` is called on behalf of the signed-in
+  user: client ID, the user's ID and name (trimmed and URI-encoded, since a
+  header carries only Latin-1 and loses outer spaces; signed as sent), the role
+  `Waste.SupportUser.ReadOnly` and no nation header (the nation line is
+  signed empty), eight-line form. management-be knows this caller as
+  `Auth__AdminUiClientId` and lets it read `GET /work-items`,
+  `GET /work-items/re-accreditation/states` (RA-751), `GET /work-items/{id}`
+  and `GET /work-items/re-accreditation/{id}/prior-year` (RA-752) only.
+
+`sign-request.test.js` pins each backend's own known signature.
 
 ## Errors: tell the user, keep them on the page
 
@@ -126,9 +212,12 @@ Load is low, so every error matters and every error is visible.
   automatic.
 - Banners and error pages show our own wording only: stack traces and upstream
   response bodies stay in the logs.
-- The catch-all error page (`src/server/common/helpers/errors.js`) renders
-  every error response: 404s, 401s, 403s and CSRF 400s, and, as a last resort,
-  unhandled exceptions. A 5xx reaching it is a bug to fix.
+- The catch-all error handler (`src/server/common/helpers/errors.js`) handles
+  every error response. A 401 goes to sign-in, coming back to the page
+  afterwards. A 403 for a signed-in user without the role is the access-denied
+  page. Anything else (404s, other 403s, CSRF 400s and, as a last resort,
+  unhandled exceptions) renders the error page. A 5xx reaching it is a bug to
+  fix.
 
 ## Monitoring and alerting
 
@@ -197,10 +286,16 @@ parsing or record linking, where the algorithm itself is the behaviour.
 Mock only what lies outside this application, and mock it at the outermost
 layer:
 
-- Backend APIs: mock at the HTTP layer with `vitest-fetch-mock`, so our own
-  API client code runs in every test.
-- Entra ID, `@defra/cdp-auditing`, `@defra/cdp-metrics`, Redis: mock the
-  dependency itself.
+- Outbound HTTP (backend APIs, Entra ID): mock at the network with `msw`, so
+  our own client code runs in every test. The shared server is
+  `test-helpers/msw-server.js`, and any request a test hasn't set up fails the
+  test. For sign-in, `test-helpers/fake-entra.js` serves a fake provider and
+  `signIn()` signs a user in through the real routes.
+- `@defra/cdp-auditing`, `@defra/cdp-metrics`, Redis: mock the dependency
+  itself.
+
+msw, not a `fetch` mock, because it also catches requests made with Node's
+`http` module, which some libraries use instead of `fetch`.
 
 Every module inside this repo runs for real in new tests. If one genuinely
 cannot, mock it and leave a comment saying why. Some tests that came with the
@@ -216,8 +311,9 @@ touch them.
 ### Test against deployed services
 
 Prefer real integrations wherever an environment has them. What the Admin UI
-talks to changes by environment (stubs locally, real backends from dev, real
-Entra from test). See [docs/environments.md](docs/environments.md).
+talks to changes by environment (stubs locally, real backends from dev, the
+Entra stub up to ext-test until RA-798 moves test and ext-test to the Defra Dev
+tenant). See [docs/environments.md](docs/environments.md).
 
 ## Security
 
@@ -242,6 +338,10 @@ cleared for display.
   that might contain them. When unsure whether a field is personal, mask it.
 - Mask on the server, before rendering. The full value never reaches the HTML,
   hidden fields, data attributes, browser-side scripts or the session.
+- **Exception: the signed-in user's own name and email.** They are kept in the
+  session and shown unmasked in the header and on the access-denied page
+  (RA-738, AC06 and AC08), because they tell users which account they are
+  using and need no protection from the person they belong to.
 - All masking goes through one shared helper, used by views and by anything
   that logs or audits a value, so the rules live in one place and are tested
   there.

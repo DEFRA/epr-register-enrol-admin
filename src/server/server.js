@@ -9,13 +9,14 @@ import { catchAll } from './common/helpers/errors.js'
 import { nunjucksConfig } from '#/config/nunjucks/nunjucks.js'
 import { requestTracing } from './plugins/request-tracing.js'
 import { requestLogger } from './plugins/request-logger.js'
-import { sessionCache } from './plugins/session-cache.js'
+import { sessionCache, sessionIdOnly } from './plugins/session-cache.js'
 import { getCacheEngine } from './common/helpers/session-cache/cache-engine.js'
 import { secureContext } from '@defra/hapi-secure-context'
 import { contentSecurityPolicy } from './plugins/content-security-policy.js'
 import { metrics } from '@defra/cdp-metrics'
 import { cookieConsent } from '#/server/plugins/cookie-consent.js'
 import { csrf } from '#/server/plugins/csrf.js'
+import { auth } from '#/server/plugins/auth.js'
 
 export async function createServer() {
   const server = hapi.server({
@@ -38,7 +39,10 @@ export async function createServer() {
         },
         xss: 'enabled',
         noSniff: true,
-        xframe: true
+        xframe: true,
+        // Search pages carry the search term in their address, which can be a
+        // person's name. Don't send it on to the next page or another site.
+        referrer: 'no-referrer'
       }
     },
     router: {
@@ -62,6 +66,8 @@ export async function createServer() {
     pulse,
     contentSecurityPolicy,
     sessionCache,
+    sessionIdOnly,
+    auth,
     nunjucksConfig,
     Scooter,
     csrf,

@@ -17,10 +17,24 @@ How we build this service (architecture, auth, testing, errors, monitoring, audi
 
 ```bash
 npm install
+STUB_INTERNAL_URL=http://localhost:3010 docker compose up -d epr-register-enrol-entra-stub
 npm run dev
 ```
 
+`STUB_INTERNAL_URL` tells the stub to give out its token endpoint on `localhost`, which the app on your machine can reach. Leave it out when running the whole stack with Compose.
+
 The app runs on <http://localhost:3000> with vite serving front-end assets, sessions held in memory and readable logs.
+
+### Signing in
+
+Every page needs you to sign in. Locally you sign in through [`epr-register-enrol-entra-stub`](https://github.com/DEFRA/epr-register-enrol-entra-stub) on port 3010, which the command above starts. The password for every stub user is `pass`:
+
+- `support.readonly@test.gov.uk` has the `Waste.SupportUser.ReadOnly` role and can use the service.
+- `no.role@test.gov.uk` has no role and sees the "You do not have access" page.
+
+The stub issues no refresh tokens, so you sign in again after about an hour.
+
+The stub only knows this service once [DEFRA/epr-register-enrol-entra-stub#25](https://github.com/DEFRA/epr-register-enrol-entra-stub/pull/25) is released. Until then, build the stub from that branch and run it with `EPR_REGISTER_ENROL_ENTRA_STUB=<your tag> docker compose up …`. Who users sign in with in each environment, and the settings for it, are in [docs/environments.md](docs/environments.md#signing-in).
 
 To run the production build with Redis sessions, closer to how it runs on CDP:
 
@@ -28,9 +42,38 @@ To run the production build with Redis sessions, closer to how it runs on CDP:
 docker compose up --build
 ```
 
-Compose starts Redis and this service. If port 3000 is taken, set `ADMIN_PORT`, for example `ADMIN_PORT=3010 docker compose up --build`. It differs from CDP in a few ways so it works on a laptop: readable logs instead of ECS, cookies allowed over plain HTTP, and Redis without TLS or a cluster.
+Compose starts Redis, the Entra ID stub and this service. If port 3000 is taken, set `ADMIN_PORT`, for example `ADMIN_PORT=3001 docker compose up --build`. It differs from CDP in a few ways so it works on a laptop: readable logs instead of ECS, cookies allowed over plain HTTP, and Redis without TLS or a cluster.
 
-The app doesn't call the Accreditation API or Case Management API yet. When it does, real local instances will come from the [`epr-register-enrol`](https://github.com/DEFRA/epr-register-enrol) umbrella repo's Compose stack. See [docs/environments.md](docs/environments.md).
+### Running against a local backend
+
+The search page reads Legacy accreditation applications (the record type a `/search` URL with no `type` shows) from [`epr-register-enrol-backend`](https://github.com/DEFRA/epr-register-enrol-backend) (`GET /admin/accreditation-applications`, specified in its `docs/openapi/admin-api.yaml`). Run the backend from the [`epr-register-enrol`](https://github.com/DEFRA/epr-register-enrol) umbrella repo's Compose stack, which serves it on <http://localhost:8080>, the default `BACKEND_URL`, and run this service with `npm run dev`. Inside this repo's Compose stack, `localhost` is the admin container itself, so the default doesn't reach the backend.
+
+The backend only answers clients it knows, and checks each call's HMAC signature, even locally. Give both sides the same secret:
+
+- the backend: `ServiceClients__Clients__0__Name=admin`, `ServiceClients__Clients__0__ClientId=epr-register-enrol-admin` and `AUTH_SHARED_SECRET__ADMIN=<a local secret>` (use the next free client index if the stack already lists ReEx);
+- this service, in `.env` or the shell: `BACKEND_API_SHARED_SECRET=<the same secret>`.
+
+Without a backend, or with a mismatched secret, the search page stays up and shows "Legacy accreditation application data is unavailable right now", and the reason is logged at `error`.
+
+The search page's record type choice also offers the Operator journey collections, from the same backend with the same secret: one search per type under `GET /admin/operator-journey/` (accreditations, accreditation applications, registrations, organisations and overseas sites), and the countries for the overseas sites' Country filter from `GET /admin/operator-journey/overseas-site-countries`. Without them the page shows a banner saying which data is unavailable.
+
+| Variable                    | Default                    | What it is                                                                                                              |
+| --------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `BACKEND_URL`               | `http://localhost:8080`    | Where `epr-register-enrol-backend` is. Set per environment in `cdp-app-config`. Required in every deployed environment. |
+| `BACKEND_API_SHARED_SECRET` | empty (calls go unsigned)  | Secret. The HMAC secret the backend knows as `AUTH_SHARED_SECRET__ADMIN`. Required in every deployed environment.       |
+| `BACKEND_API_CLIENT_ID`     | `epr-register-enrol-admin` | The `x-cdp-client-id` sent; matches the admin entry in the backend's `ServiceClients`.                                  |
+| `BACKEND_API_TIMEOUT_MS`    | `12000`                    | How long to wait for the backend before showing the banner.                                                             |
+
+The work items page (Case management) reads from [`epr-register-enrol-management-be`](https://github.com/DEFRA/epr-register-enrol-management-be) (`GET /work-items` and `GET /work-items/re-accreditation/states`), and checks each work item against Legacy with the backend's `GET /admin/accreditation-application-statuses` and `GET /admin/case-management-status-mapping`. Each work item's page (`/work-items/{id}`) reads `GET /work-items/{id}`, the state list and, for a re-accreditation, `GET /work-items/re-accreditation/{id}/prior-year`. The umbrella Compose stack serves management-be on <http://localhost:8085>, the default `MANAGEMENT_API_URL`. Run in Development, management-be accepts unsigned calls, which only a local Admin UI may send; to sign them, give management-be `AUTH_SHARED_SECRET__ADMIN_UI=<a local secret>` and this service `MANAGEMENT_API_SHARED_SECRET=<the same secret>`.
+
+| Variable                       | Default                    | What it is                                                                                                                    |
+| ------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `MANAGEMENT_API_URL`           | `http://localhost:8085`    | Where `epr-register-enrol-management-be` is. Set per environment in `cdp-app-config`. Required in every deployed environment. |
+| `MANAGEMENT_API_SHARED_SECRET` | empty (calls go unsigned)  | Secret. The HMAC secret management-be knows as `AUTH_SHARED_SECRET__ADMIN_UI`. Required in every deployed environment.        |
+| `MANAGEMENT_API_CLIENT_ID`     | `epr-register-enrol-admin` | The `x-cdp-client-id` sent; management-be's `Auth__AdminUiClientId`.                                                          |
+| `MANAGEMENT_API_TIMEOUT_MS`    | `12000`                    | How long to wait for management-be before showing the banner.                                                                 |
+
+See [docs/environments.md](docs/environments.md) for what each environment talks to.
 
 ## Checks
 

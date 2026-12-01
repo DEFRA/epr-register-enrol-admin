@@ -132,6 +132,7 @@ describe('Searching case management work items', () => {
           .get()
       ).toEqual([
         { text: 'Operator journey', href: '/search', current: null },
+        { text: 'Payments', href: '/search?type=payments', current: null },
         { text: 'Case management', href: '/work-items', current: 'page' },
         { text: 'Sign out', href: '/auth/sign-out', current: null }
       ])

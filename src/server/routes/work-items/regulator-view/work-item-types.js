@@ -12,7 +12,7 @@
  * ones); add-ORS has only the two of its tabs that AC09 names; each type adds
  * what only the Admin UI reads (`summaryLayout`, as management-fe picks the
  * template by route; `hasProcessingType`; `references`); add-ORS's
- * `displayName` is RA-681's, later than the copy; and the approved
+ * `displayName` is RA-681's rename, made after this port; and the approved
  * states are one set here, which management-fe declares in
  * re-accreditation-decision-metadata.js and add-overseas-site's
  * application-summary.js.
@@ -71,8 +71,8 @@ const types = () => {
       hasProcessingType: false,
       buildCaseHeader: buildAddOverseasSiteHeader,
       // management-fe's add-ORS tabs, less Accreditation summary (RA-769)
-      // and Related change requests (RA-770), which RA-752 AC09 does not
-      // name.
+      // and Related change applications (RA-770), which RA-752 AC09 does
+      // not name.
       caseTabs: [APPLICATION_SUMMARY_TAB_KEY, APPLICATION_HISTORY_TAB_KEY],
       buildApplicationSummary: buildAddOverseasSiteSummary,
       summaryLayout: 'add-overseas-site',

@@ -11,7 +11,10 @@ import {
   statusTag
 } from './legacy-application.js'
 import { maskName } from './mask-personal-data.js'
+import { TAG_COLOURS } from './tag-colours.js'
 import { ukDateTime } from './uk-date-time.js'
+
+const REGISTRATION_NUMBER = 'Registration number'
 
 /**
  * The records the search page (/search) finds, one entry per record type:
@@ -51,7 +54,7 @@ const SEARCH_FIELDS = Object.fromEntries(
     ['id', 'ID'],
     ['accreditationNumber', 'Accreditation number'],
     ['applicationReference', 'Application reference'],
-    ['registrationNumber', 'Registration number'],
+    ['registrationNumber', REGISTRATION_NUMBER],
     ['orsId', 'ORS ID', 'ORS ID'],
     ['organisationNumber', 'Organisation number'],
     ['organisationName', 'Organisation name']
@@ -103,7 +106,9 @@ const MATERIALS = [
 
 // A year to filter on, from 2000: one rule for every year filter, so they
 // can't drift apart.
-const YEAR = Joi.number().integer().min(2000).max(9999)
+const FIRST_YEAR = 2000
+const LAST_FOUR_DIGIT_YEAR = 9999
+const YEAR = Joi.number().integer().min(FIRST_YEAR).max(LAST_FOUR_DIGIT_YEAR)
 
 const offeredYears = () => ({
   ok: true,
@@ -206,7 +211,7 @@ const LEGACY = {
     'Reference',
     'Status',
     'Organisation',
-    'Registration number',
+    REGISTRATION_NUMBER,
     'Material',
     'Year',
     'Updated'
@@ -272,7 +277,7 @@ function statusCell(type, item, logger) {
     { record: { type: type.value, id: item.id }, status: item.status },
     `epr-register-enrol-backend GET ${type.path} returned a status this page does not know`
   )
-  return { tag: { text: item.status, classes: 'govuk-tag--grey' } }
+  return { tag: { text: item.status, classes: TAG_COLOURS.grey } }
 }
 
 // What the backend always sends with an Operator journey item, and the
@@ -390,9 +395,9 @@ export const RECORD_TYPES = [
       field: 'accreditationNumber'
     },
     statuses: [
-      { value: 'Approved', text: 'Approved', classes: 'govuk-tag--green' },
-      { value: 'Suspended', text: 'Suspended', classes: 'govuk-tag--orange' },
-      { value: 'Cancelled', text: 'Cancelled', classes: 'govuk-tag--grey' }
+      { value: 'Approved', text: 'Approved', classes: TAG_COLOURS.green },
+      { value: 'Suspended', text: 'Suspended', classes: TAG_COLOURS.orange },
+      { value: 'Cancelled', text: 'Cancelled', classes: TAG_COLOURS.grey }
     ],
     searchFields: searchFields(
       'id',
@@ -450,12 +455,12 @@ export const RECORD_TYPES = [
     text: 'Operator journey: registrations',
     noun: { one: 'registration', many: 'registrations' },
     path: '/admin/operator-journey/registrations',
-    reference: { heading: 'Registration number', field: 'registrationNumber' },
+    reference: { heading: REGISTRATION_NUMBER, field: 'registrationNumber' },
     statuses: [
-      { value: 'Created', text: 'Created', classes: 'govuk-tag--blue' },
-      { value: 'Approved', text: 'Approved', classes: 'govuk-tag--green' },
-      { value: 'Rejected', text: 'Rejected', classes: 'govuk-tag--red' },
-      { value: 'Cancelled', text: 'Cancelled', classes: 'govuk-tag--grey' }
+      { value: 'Created', text: 'Created', classes: TAG_COLOURS.blue },
+      { value: 'Approved', text: 'Approved', classes: TAG_COLOURS.green },
+      { value: 'Rejected', text: 'Rejected', classes: TAG_COLOURS.red },
+      { value: 'Cancelled', text: 'Cancelled', classes: TAG_COLOURS.grey }
     ],
     searchFields: searchFields(
       'id',
@@ -495,9 +500,9 @@ export const RECORD_TYPES = [
     path: '/admin/operator-journey/overseas-sites',
     reference: { heading: 'ORS ID', field: 'orsId' },
     statuses: [
-      { value: 'Proposed', text: 'Proposed', classes: 'govuk-tag--blue' },
-      { value: 'Active', text: 'Active', classes: 'govuk-tag--green' },
-      { value: 'Discarded', text: 'Discarded', classes: 'govuk-tag--grey' }
+      { value: 'Proposed', text: 'Proposed', classes: TAG_COLOURS.blue },
+      { value: 'Active', text: 'Active', classes: TAG_COLOURS.green },
+      { value: 'Discarded', text: 'Discarded', classes: TAG_COLOURS.grey }
     ],
     searchFields: searchFields(
       'id',
@@ -541,7 +546,7 @@ export const recordTypeOf = (value) =>
  * one-value filter's value when it has one.
  *
  * @param {Filter} filter
- * @param {unknown} value
+ * @param {string[] | string | number | undefined} value
  * @returns {string[]}
  */
 export function tickedValues(filter, value) {

@@ -35,6 +35,10 @@
 //    leftover GA cookies.
 
 // All known Google Analytics cookie prefixes
+// HTTP's success statuses run from 200 up to, not including, 300 (2xx).
+const FIRST_SUCCESS_STATUS = 200
+const FIRST_STATUS_AFTER_SUCCESS = 300
+
 const GA_COOKIE_PREFIXES = ['_ga', '_gid', '_gat', '_dc_gtm_']
 
 // Build a list of all domain variants where GA might have set cookies.
@@ -188,7 +192,10 @@ export default {
       xhr.setRequestHeader('Content-Type', 'application/json')
 
       xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
+        if (
+          xhr.status >= FIRST_SUCCESS_STATUS &&
+          xhr.status < FIRST_STATUS_AFTER_SUCCESS
+        ) {
           onSuccess()
         } else {
           // Server rejected the request (e.g. stale CSRF token) — fall back

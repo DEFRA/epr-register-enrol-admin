@@ -1,4 +1,5 @@
 import { auditSearch } from '#/server/common/helpers/audit.js'
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { workItemRoute } from './work-item-route.js'
 import {
   getCaseManagementStatusMapping,
@@ -107,105 +108,124 @@ async function legacyStatuses(items, logger) {
     : { ok: true, statuses: new Map() }
 }
 
+// The state mappings to check results against: none when the state list is
+// unavailable; unchecked against Legacy when the mapping is.
+function mappingsFor(states, mapping, logger) {
+  if (!states.ok) {
+    return undefined
+  }
+  return stateMappings(
+    states.states,
+    mapping.ok ? mapping.mapping : undefined,
+    logger
+  )
+}
+
+// The results table: a row for each work item, and the page's totals and
+// pagination.
+function searchResults(search, criteria, context, logger) {
+  return {
+    rows: search.page.items.map((item) => workItemRow(item, context, logger)),
+    ...resultsSummary(
+      criteria,
+      {
+        pageNumber: search.page.page,
+        limit: search.page.pageSize,
+        totalItems: search.page.totalCount,
+        itemCount: search.page.items.length
+      },
+      workItemsHref
+    )
+  }
+}
+
+// What failed, for the banner.
+const unavailable = ({ found, states, mapping, legacy }) =>
+  [
+    !found.ok && 'workItems',
+    !states.ok && 'states',
+    !mapping.ok && 'mapping',
+    legacy?.ok === false && 'legacy'
+  ]
+    .filter(Boolean)
+    .map((name) => UNAVAILABLE[name])
+
+// Show the form again with what was wrong, not an error page. The state list
+// is fetched so every state can be ticked to put the filters right; nothing
+// is searched, looked up or audited, as on the RA-740 page.
+async function invalidSearch(request, h, error) {
+  const states = await getReAccreditationStates(
+    request.auth.credentials.user,
+    request.logger
+  )
+  return workItemsPage(h, {
+    form: formFromRawQuery(request.query),
+    errors: workItemsErrors(error),
+    ...stateList(states),
+    unavailable: states.ok ? [] : [UNAVAILABLE.states]
+  })
+    .code(statusCodes.badRequest)
+    .takeover()
+}
+
+async function search(request, h) {
+  const criteria = request.query
+  const { user } = request.auth.credentials
+  const { logger } = request
+  auditSearch('search-case-management-work-items', user, criteria)
+
+  const [states, mapping, found] = await Promise.all([
+    getReAccreditationStates(user, logger),
+    getCaseManagementStatusMapping(logger),
+    searchWorkItems({ ...criteria, limit: PAGE_SIZE }, user, logger)
+  ])
+  const legacy = found.ok
+    ? await legacyStatuses(found.page.items, logger)
+    : undefined
+
+  const { stateNames } = stateList(states)
+  const mappings = mappingsFor(states, mapping, logger)
+
+  return workItemsPage(h, {
+    form: {
+      ...criteria,
+      assigned: criteria.assigned ?? '',
+      archived: criteria.archived ?? ''
+    },
+    ...stateList(states),
+    selectedFilters: selectedFilters(criteria, stateNames),
+    mappingRows: mappings && mappingRows(mappings),
+    unavailable: unavailable({ found, states, mapping, legacy }),
+    ...(found.ok && {
+      results: searchResults(
+        found,
+        criteria,
+        {
+          stateNames,
+          legacy: legacy.ok ? legacy.statuses : undefined,
+          mappings
+        },
+        logger
+      )
+    })
+  })
+}
+
+const searchRoute = {
+  method: 'GET',
+  path: WORK_ITEMS_PATH,
+  options: {
+    validate: { query: workItemsQuery, failAction: invalidSearch }
+  },
+  handler: search
+}
+
 export const workItems = {
   plugin: {
     name: 'work-items',
     register(server) {
       server.route(workItemRoute)
-      server.route({
-        method: 'GET',
-        path: WORK_ITEMS_PATH,
-        options: {
-          validate: {
-            query: workItemsQuery,
-            // Show the form again with what was wrong, not an error page.
-            // The state list is fetched so every state can be ticked to put
-            // the filters right; nothing is searched, looked up or audited,
-            // as on the RA-740 page.
-            async failAction(request, h, error) {
-              const states = await getReAccreditationStates(
-                request.auth.credentials.user,
-                request.logger
-              )
-              return workItemsPage(h, {
-                form: formFromRawQuery(request.query),
-                errors: workItemsErrors(error),
-                ...stateList(states),
-                unavailable: states.ok ? [] : [UNAVAILABLE.states]
-              })
-                .code(400)
-                .takeover()
-            }
-          }
-        },
-        async handler(request, h) {
-          const criteria = request.query
-          const { user } = request.auth.credentials
-          const { logger } = request
-          auditSearch('search-case-management-work-items', user, criteria)
-
-          const [states, mapping, search] = await Promise.all([
-            getReAccreditationStates(user, logger),
-            getCaseManagementStatusMapping(logger),
-            searchWorkItems({ ...criteria, limit: PAGE_SIZE }, user, logger)
-          ])
-          const legacy = search.ok
-            ? await legacyStatuses(search.page.items, logger)
-            : undefined
-
-          const { stateNames } = stateList(states)
-          const mappings = states.ok
-            ? stateMappings(
-                states.states,
-                mapping.ok ? mapping.mapping : undefined,
-                logger
-              )
-            : undefined
-          const failed = [
-            !search.ok && 'workItems',
-            !states.ok && 'states',
-            !mapping.ok && 'mapping',
-            legacy?.ok === false && 'legacy'
-          ].filter(Boolean)
-
-          return workItemsPage(h, {
-            form: {
-              ...criteria,
-              assigned: criteria.assigned ?? '',
-              archived: criteria.archived ?? ''
-            },
-            ...stateList(states),
-            selectedFilters: selectedFilters(criteria, stateNames),
-            mappingRows: mappings && mappingRows(mappings),
-            unavailable: failed.map((name) => UNAVAILABLE[name]),
-            ...(search.ok && {
-              results: {
-                rows: search.page.items.map((item) =>
-                  workItemRow(
-                    item,
-                    {
-                      stateNames,
-                      legacy: legacy.ok ? legacy.statuses : undefined,
-                      mappings
-                    },
-                    logger
-                  )
-                ),
-                ...resultsSummary(
-                  criteria,
-                  {
-                    pageNumber: search.page.page,
-                    limit: search.page.pageSize,
-                    totalItems: search.page.totalCount,
-                    itemCount: search.page.items.length
-                  },
-                  workItemsHref
-                )
-              }
-            })
-          })
-        }
-      })
+      server.route(searchRoute)
     }
   }
 }

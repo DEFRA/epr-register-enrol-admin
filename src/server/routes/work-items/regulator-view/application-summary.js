@@ -7,7 +7,11 @@
 // - processingType(payload), which regulatorView reads, is added;
 // - a file's upload date that cannot be parsed throws (format-date.js);
 // - the beads ids in comments are named as management-fe's, as is
-//   recycling-operations.controller.js.
+//   recycling-operations.controller.js;
+// - for SonarCloud (RA-792): buildSiteAddressLines reads the address with
+//   an optional chain, and the two comments that left work to management-fe's
+//   epr-ow16, which is closed, no longer do: the uploadedBy one names the
+//   Admin UI's beads epr-j3u4, the authority-to-issue one is kept as a note.
 import { formatDateTimeGds } from '#/config/nunjucks/filters/format-date.js'
 import { formatSiteAddress, getSitePostcode } from './site-address.js'
 import { materialLabel } from './materials.js'
@@ -118,7 +122,7 @@ export function buildSiteAddressLines(payload) {
   if (address) {
     lines.push(address)
   }
-  if (postcode && !(address && address.includes(postcode))) {
+  if (postcode && !address?.includes(postcode)) {
     lines.push(postcode)
   }
   return lines
@@ -215,8 +219,8 @@ export function fileViewModel(file) {
     // The read is kept — unlike the speculative authority-to-issue reads
     // below, which were removed — because the template already renders the
     // two halves independently and an uploader name is a natural additive
-    // field. TODO(management-fe's epr-ow16): drop this if the producer confirms it will
-    // never emit one.
+    // field. Dropping it if the producer confirms it will never emit one is
+    // the Admin UI's beads epr-j3u4.
     uploadedAt: file?.uploadedAt ? formatDateTimeGds(file.uploadedAt) : null,
     uploadedBy: file?.uploadedBy || null
   }
@@ -663,7 +667,7 @@ export function buildOverseasSite(site) {
 /**
  * Resolve "Authority to issue" (AC02 item 6, RA-292 AC03).
  *
- * TODO(management-fe's epr-ow16): there is no separate authority-to-issue field on the wire.
+ * There is no separate authority-to-issue field on the wire.
  * `HttpCaseWorkingApiAdapter.BuildPayload` emits `prns` as exactly
  * `{ plannedTonnageBand, authorisers[] }`, so the PRN authorisers ARE the
  * people holding authority to issue, and AC02's items 5 and 6 necessarily

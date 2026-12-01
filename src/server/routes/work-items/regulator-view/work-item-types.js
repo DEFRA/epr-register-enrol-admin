@@ -11,7 +11,8 @@
  * into; re-accreditation names its tabs (management-fe gives it the default
  * ones); add-ORS has only the two of its tabs that AC09 names; each type adds
  * what only the Admin UI reads (`summaryLayout`, as management-fe picks the
- * template by route; `hasProcessingType`; `references`); and the approved
+ * template by route; `hasProcessingType`; `references`); add-ORS's
+ * `displayName` is RA-681's, later than the copy; and the approved
  * states are one set here, which management-fe declares in
  * re-accreditation-decision-metadata.js and add-overseas-site's
  * application-summary.js.
@@ -66,7 +67,7 @@ const types = () => {
       }
     },
     'add-overseas-site': {
-      displayName: 'New ORS accreditation',
+      displayName: 'Add registered ORS to accreditation',
       hasProcessingType: false,
       buildCaseHeader: buildAddOverseasSiteHeader,
       // management-fe's add-ORS tabs, less Accreditation summary (RA-769)

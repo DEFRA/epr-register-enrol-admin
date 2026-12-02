@@ -1203,6 +1203,67 @@ describe('Viewing a case management work item', () => {
       ])
     })
 
+    // A site's flat address is de-duplicated against its structured parts on
+    // the masked values, so each part shows once, masked, the country last.
+    test.each([
+      [
+        'a flat address repeating the town: the town once',
+        { siteAddress: '1 Main St, Rotterdam', townOrCity: 'Rotterdam' },
+        '1 M*** S*, R********, Netherlands'
+      ],
+      [
+        'a flat address and structured parts it does not hold: each part once',
+        {
+          siteAddress: '1 Main St, Rotterdam',
+          addressLine2: 'Unit 2',
+          townOrCity: 'Rotterdam'
+        },
+        '1 M*** S*, R********, U*** 2, Netherlands'
+      ],
+      [
+        'a whole structured address beside a flat one: the structured parts',
+        {
+          siteAddress: '1 Main St, Rotterdam',
+          addressLine1: '1 Main St',
+          addressLine2: 'Unit 2',
+          townOrCity: 'Rotterdam'
+        },
+        '1 M*** S*, U*** 2, R********, Netherlands'
+      ]
+    ])(
+      "shows an overseas site's address masked, the country last, from %s (RA-754 AC11)",
+      async (_case, address, shown) => {
+        useFakeWorkItem({
+          workItem: () =>
+            HttpResponse.json(
+              workItemResponse(
+                {},
+                {
+                  wasteProcessingType: 'Exporter',
+                  overseasSites: {
+                    sites: [
+                      {
+                        siteName: 'Dock site',
+                        selected: true,
+                        country: 'Netherlands',
+                        ...address
+                      }
+                    ]
+                  }
+                }
+              )
+            )
+        })
+
+        const { $ } = await get(PAGE)
+
+        expect(text($, '[data-testid="overseas-site-address"]')).toBe(shown)
+        expect($('[data-testid="regulator-view"]').text()).not.toMatch(
+          /Main|Rotterdam|Unit 2/
+        )
+      }
+    )
+
     test('shows the issued accreditation and the pending-contact banner once approved', async () => {
       useFakeWorkItem({
         workItem: () =>

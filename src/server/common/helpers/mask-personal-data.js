@@ -19,6 +19,38 @@
  * `prns.plannedTonnageBand`, which identify no one.
  */
 
+// An address, or a part of one: personal wherever it is, and masked keeping
+// its commas, so a masked address still splits into the same parts and each
+// masked part equals the same part masked on its own. The Regulator view
+// de-duplicates a site's flat address against its structured parts on the
+// masked values (overseasSiteAddressLines, buildSiteAddressLines).
+const ADDRESS_FIELDS = [
+  // StoredPostalAddress (:1439) and the fields that hold one (:1533
+  // registration, :1547 overseas site, :1563 and :1565 organisation).
+  'address',
+  'registeredAddress',
+  'noticeAddress',
+  'formattedAddress', // :1548
+  'formattedRegisteredAddress', // :1564
+  // Legacy accreditation application (:1657, :1661, :1665).
+  'siteAddress',
+  'companyRegisterAddressPostcode',
+  'companyRegisteredAddress',
+  // A case management work item's site, as management-be sends it: a
+  // re-accreditation's postcode beside its flat siteAddress, and an overseas
+  // or interim site's structured parts. The country is not personal: it
+  // identifies no one.
+  'siteAddressPostcode',
+  'addressLine1',
+  'addressLine2',
+  'townOrCity',
+  'stateOrRegion',
+  'postcode'
+]
+const ADDRESS_FIELD_SET = new Set(
+  ADDRESS_FIELDS.map((field) => field.toLowerCase())
+)
+
 // Personal wherever it is: its name means the same in every document.
 const PERSONAL_FIELDS = new Set(
   [
@@ -55,17 +87,7 @@ const PERSONAL_FIELDS = new Set(
     'managementContactDetails',
     'submitterContactDetails', // also :1717 (Legacy)
     'contact',
-    // StoredPostalAddress (:1439) and the fields that hold one (:1533
-    // registration, :1547 overseas site, :1563 and :1565 organisation).
-    'address',
-    'registeredAddress',
-    'noticeAddress',
-    'formattedAddress', // :1548
-    'formattedRegisteredAddress', // :1564
-    // Legacy accreditation application (:1657, :1661, :1665).
-    'siteAddress',
-    'companyRegisterAddressPostcode',
-    'companyRegisteredAddress'
+    ...ADDRESS_FIELDS
   ].map((field) => field.toLowerCase())
 )
 
@@ -107,6 +129,10 @@ const isPersonalField = (key, depth) =>
   PERSONAL_FIELDS.has(key.toLowerCase()) ||
   (depth === 0 && PERSONAL_TOP_LEVEL_FIELDS.has(key.toLowerCase()))
 
+// Each word, as `words` finds them, keeps only its first character.
+const maskWords = (value, words) =>
+  value.replaceAll(words, (word) => word[0] + '*'.repeat(word.length - 1))
+
 /**
  * A person's name, masked: each word keeps only its first character, so
  * "Mary Clarke" is "M*** C*****". Also for a
@@ -116,8 +142,11 @@ const isPersonalField = (key, depth) =>
  * @param {string} name
  * @returns {string}
  */
-export const maskName = (name) =>
-  name.replaceAll(/\S+/g, (word) => word[0] + '*'.repeat(word.length - 1))
+export const maskName = (name) => maskWords(name, /\S+/g)
+
+// An address, masked like a name but keeping its commas: "1 Main St,
+// Rotterdam" is "1 M*** S*, R********".
+const maskAddress = (address) => maskWords(address, /[^\s,]+/g)
 
 // The first character of the address and of the domain's first label, then
 // the rest of the domain: "mary@mail.example.org" -> "m***@m***.example.org".
@@ -135,14 +164,18 @@ function maskString(value, at) {
   if (isEmailField(at.key) || isEmailAddress(value)) {
     return maskEmail(value)
   }
-  return at.personal ? maskName(value) : value
+  if (!at.personal) {
+    return value
+  }
+  return at.address ? maskAddress(value) : maskName(value)
 }
 
 // Where a field of the object at `holder` is.
 const fieldAt = (key, holder) => ({
   key,
   depth: holder.depth + 1,
-  personal: holder.personal || isPersonalField(key, holder.depth)
+  personal: holder.personal || isPersonalField(key, holder.depth),
+  address: holder.address || ADDRESS_FIELD_SET.has(key.toLowerCase())
 })
 
 function mask(value, at) {
@@ -169,4 +202,4 @@ function mask(value, at) {
  * @returns {unknown}
  */
 export const maskPersonalData = (document) =>
-  mask(document, { key: '', depth: 0, personal: false })
+  mask(document, { key: '', depth: 0, personal: false, address: false })

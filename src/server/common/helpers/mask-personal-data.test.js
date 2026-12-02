@@ -174,9 +174,46 @@ describe('Masking personal data', () => {
         companyRegisteredAddress: '1 Road, Halifax'
       },
       {
-        siteAddress: 'U*** 4* G******',
+        siteAddress: 'U*** 4, G******',
         companyRegisterAddressPostcode: 'H** 8**',
-        companyRegisteredAddress: '1 R**** H******'
+        companyRegisteredAddress: '1 R***, H******'
+      }
+    ],
+    [
+      'a case management site’s address parts and postcode, leaving its country as stored',
+      {
+        payload: {
+          siteAddressPostcode: 'HX1 1AA',
+          overseasSites: {
+            sites: [
+              {
+                addressLine1: '1 Main St',
+                addressLine2: 'Unit 2',
+                townOrCity: 'Rotterdam',
+                stateOrRegion: 'South Holland',
+                postcode: '3011 AA',
+                country: 'Netherlands'
+              }
+            ]
+          }
+        }
+      },
+      {
+        payload: {
+          siteAddressPostcode: 'H** 1**',
+          overseasSites: {
+            sites: [
+              {
+                addressLine1: '1 M*** S*',
+                addressLine2: 'U*** 2',
+                townOrCity: 'R********',
+                stateOrRegion: 'S**** H******',
+                postcode: '3*** A*',
+                country: 'Netherlands'
+              }
+            ]
+          }
+        }
       }
     ],
     [
@@ -209,6 +246,26 @@ describe('Masking personal data', () => {
     ]
   ])('masks %s', (_case, document, masked) => {
     expect(maskPersonalData(document)).toEqual(masked)
+  })
+
+  test("keeps an address's commas, so its masked parts equal the parts masked on their own, but not a name's", () => {
+    expect(
+      maskPersonalData({
+        site: {
+          siteAddress: '1 Main St, Rotterdam',
+          address: { line1: 'Unit 2,  Dock Road' },
+          townOrCity: 'Rotterdam'
+        },
+        organisationName: 'Clarke, Mary'
+      })
+    ).toEqual({
+      site: {
+        siteAddress: '1 M*** S*, R********',
+        address: { line1: 'U*** 2,  D*** R***' },
+        townOrCity: 'R********'
+      },
+      organisationName: 'C****** M***'
+    })
   })
 
   test('leaves numbers and booleans under a personal field as stored: they are section statuses and enum codes', () => {

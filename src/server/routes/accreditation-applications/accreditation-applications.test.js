@@ -357,7 +357,7 @@ describe('Viewing a Legacy accreditation application', () => {
       expect(document).toContain('"organisationName": "T******* G**** L**"')
       expect(document).toContain('"phone": "0**** 9*****"')
       expect(document).toContain(
-        '"siteAddress": "U*** 4* F****** I********* E****** G******"'
+        '"siteAddress": "U*** 4, F****** I********* E*****, G******"'
       )
       expect(document).toContain('"jobTitle": "O********* D*******"')
       for (const stored of [

@@ -892,7 +892,7 @@ describe('Viewing an Operator journey record', () => {
         [
           '"line1": "9 D*** R***"',
           '"postcode": "L* 0**"',
-          '"formattedAddress": "9 D*** R**** L* 0**"',
+          '"formattedAddress": "9 D*** R***, L* 0**"',
           '"townOrCity": "L********"',
           '"townOrCity": "L********"',
           '"phone": "0**** 9*****"',
@@ -919,7 +919,7 @@ describe('Viewing an Operator journey record', () => {
         [
           '"line1": "1 H**** S*****"',
           '"postcode": "3*** A*"',
-          '"formattedAddress": "1 H**** S****** R********"',
+          '"formattedAddress": "1 H**** S*****, R********"',
           '"fullName": "J**** C******"',
           '"email": "j***@e******.nl"'
         ],
@@ -984,7 +984,7 @@ describe('Viewing an Operator journey record', () => {
       for (const value of [
         '"line1": "2 Q*** S***"',
         '"postcode": "B** 4**"',
-        '"formattedRegisteredAddress": "2 Q*** S**** B****** B** 4**"',
+        '"formattedRegisteredAddress": "2 Q*** S***, B****** B** 4**"',
         '"phone": "0**** 9*****"',
         '"contactId": "c**"',
         '"roles": [ "A*******" ]'

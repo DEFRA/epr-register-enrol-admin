@@ -10,6 +10,11 @@ const PHONE = '07700 900123'
 const MARY_CLARKE = 'Mary Clarke'
 const MARY_CLARKE_EMAIL = 'mary.clarke@example.com'
 
+// The accreditation the Operator journey fixtures describe: its entity id and
+// number, the same in its search item, its versions and its documents.
+const ACCREDITATION_ENTITY_ID = '6650f1c2a1b2c3d4e5f60801'
+const ACCREDITATION_NUMBER = 'A27ER5001120018PL'
+
 /**
  * A stored Legacy accreditation application as GET
  * /admin/accreditation-applications returns it, personal data included,
@@ -156,8 +161,8 @@ export function useFakeRecord(respond) {
  */
 export function operatorJourneyAccreditation(overrides = {}) {
   return {
-    id: '6650f1c2a1b2c3d4e5f60801',
-    accreditationNumber: 'A27ER5001120018PL',
+    id: ACCREDITATION_ENTITY_ID,
+    accreditationNumber: ACCREDITATION_NUMBER,
     status: 'Approved',
     year: 2027,
     tonnageBand: 'up_to_5000',
@@ -262,7 +267,7 @@ export function accreditationVersions() {
 /** The versions list's response: every version, and how many there are. */
 export const versionsResponse = (
   items = accreditationVersions(),
-  { entityId = '6650f1c2a1b2c3d4e5f60801', ...overrides } = {}
+  { entityId = ACCREDITATION_ENTITY_ID, ...overrides } = {}
 ) =>
   HttpResponse.json({
     entityId,
@@ -279,7 +284,7 @@ export const versionsResponse = (
 export function storedAccreditationVersion(overrides = {}) {
   return {
     _id: { $oid: '6650f1c2a1b2c3d4e5f60a04' },
-    entityId: { $oid: '6650f1c2a1b2c3d4e5f60801' },
+    entityId: { $oid: ACCREDITATION_ENTITY_ID },
     version: 4,
     validFrom: { $date: '2026-11-01T10:00:00Z' },
     validTo: { $date: '9999-12-31T23:59:59.999Z' },
@@ -288,7 +293,7 @@ export function storedAccreditationVersion(overrides = {}) {
     registrationId: { $oid: '6650f1c2a1b2c3d4e5f60802' },
     applicationId: { $oid: '6650f1c2a1b2c3d4e5f60901' },
     year: 2027,
-    accreditationNumber: 'A27ER5001120018PL',
+    accreditationNumber: ACCREDITATION_NUMBER,
     status: 'Approved',
     tonnageBand: 'up_to_5000',
     signatories: [

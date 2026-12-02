@@ -222,7 +222,9 @@ async function readVersioned({ type, page, recordId, wanted }, logger) {
 // The page for a record that was read: masked here, before anything reaches
 // the view (AGENTS.md).
 async function recordPage({ type, page, recordId, record }, logger) {
-  const documents = record.documents.map(maskPersonalData)
+  const documents = record.documents.map((document) =>
+    maskPersonalData(document)
+  )
   const [document] = documents
   const { versionList, shownVersion } = record
   const versions = versionList && maskPersonalData(versionList.versions)

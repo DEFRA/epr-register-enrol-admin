@@ -840,6 +840,167 @@ describe('Viewing an Operator journey record', () => {
       expect(document).toContain('"name": "P** L**"')
     })
 
+    // Every field admin-api.yaml marks x-personal-data (AC11, Tom's decision):
+    // each string under it is masked, keeping its keys.
+    test.each([
+      [
+        'an accreditation’s signatories',
+        'accreditations',
+        {
+          status: 'Approved',
+          registrationId: { $oid: REGISTRATION },
+          signatories: [{ fullName: 'Kim Signer', phone: '01632 960001' }]
+        },
+        ['"fullName": "K** S*****"', '"phone": "0**** 9*****"'],
+        ['Kim Signer', '01632 960001']
+      ],
+      [
+        'an application’s submittedBy, query and details',
+        'accreditation-applications',
+        {
+          status: 'Queried',
+          submittedBy: { fullName: 'Ann Submitter', jobTitle: 'Director' },
+          query: { note: 'Ring 01632 960002' },
+          details: { sections: [{ name: 'Site details', status: 'Completed' }] }
+        },
+        [
+          '"fullName": "A** S********"',
+          '"jobTitle": "D*******"',
+          '"note": "R*** 0**** 9*****"',
+          '"name": "S*** d******"',
+          '"status": "C********"'
+        ],
+        ['Ann Submitter', 'Director', '01632 960002', 'Site details']
+      ],
+      [
+        'a registration’s site, notice address and postcode, and contacts',
+        'registrations',
+        {
+          status: 'Approved',
+          material: 'Plastic',
+          site: {
+            address: { line1: '9 Dock Road', postcode: 'L1 0AA' },
+            formattedAddress: '9 Dock Road, L1 0AA'
+          },
+          noticeAddress: { townOrCity: 'Liverpool', postcode: 'L2 0BB' },
+          contactDetails: {
+            fullName: 'Lee Contact',
+            phone: '01632 960003',
+            jobTitle: 'Manager'
+          }
+        },
+        [
+          '"line1": "9 D*** R***"',
+          '"postcode": "L* 0**"',
+          '"formattedAddress": "9 D*** R**** L* 0**"',
+          '"townOrCity": "L********"',
+          '"townOrCity": "L********"',
+          '"phone": "0**** 9*****"',
+          '"jobTitle": "M******"'
+        ],
+        [
+          'Dock Road',
+          'L1 0AA',
+          'Liverpool',
+          'L2 0BB',
+          'Lee Contact',
+          '01632 960003'
+        ]
+      ],
+      [
+        'an overseas site’s address and contact',
+        'overseas-sites',
+        {
+          status: 'Active',
+          address: { line1: '1 Haven Street', postcode: '3011 AA' },
+          formattedAddress: '1 Haven Street, Rotterdam',
+          contact: { fullName: 'Joost Contact', email: 'joost@example.nl' }
+        },
+        [
+          '"line1": "1 H**** S*****"',
+          '"postcode": "3*** A*"',
+          '"formattedAddress": "1 H**** S****** R********"',
+          '"fullName": "J**** C******"',
+          '"email": "j***@e******.nl"'
+        ],
+        ['Haven Street', '3011 AA', 'Rotterdam', 'Joost Contact', 'joost@']
+      ]
+    ])(
+      'is masked in %s (AC11)',
+      async (_case, type, fields, masked, stored) => {
+        const item = versionItem({
+          id: '6650f1c2a1b2c3d4e5f60b02',
+          status: fields.status
+        })
+        useFakeOperatorJourney(`${API}/${type}/${ENTITY}/versions`, () =>
+          versionsResponse([item])
+        )
+        useFakeOperatorJourney(`${API}/${type}/${item.id}`, () =>
+          HttpResponse.json({
+            _id: { $oid: item.id },
+            entityId: { $oid: ENTITY },
+            version: 4,
+            ...fields
+          })
+        )
+        useFakeOperatorJourney(`${API}/registrations`, () =>
+          resultsPage([
+            row(REGISTRATION, { registrationNumber: 'R25ER5001120018PL' })
+          ])
+        )
+
+        const { response, $ } = await get(`/operator-journey/${type}/${ENTITY}`)
+
+        expect(response.statusCode).toBe(200)
+        const document = text($, '[data-testid="document"]')
+        for (const value of masked) {
+          expect(document).toContain(value)
+        }
+        for (const value of stored) {
+          expect(response.payload).not.toContain(value)
+        }
+      }
+    )
+
+    test('is masked in an organisation’s address, postcode, contacts and users, roles included (AC11)', async () => {
+      useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
+        HttpResponse.json(
+          storedOrganisation({
+            registeredAddress: { line1: '2 Quay Side', postcode: 'BS1 4AA' },
+            formattedRegisteredAddress: '2 Quay Side, Bristol BS1 4AA',
+            managementContactDetails: { phone: '01632 960004' },
+            users: [
+              { contactId: 'c-1', fullName: 'Ann Lee', roles: ['Approver'] }
+            ]
+          })
+        )
+      )
+
+      const { response, $ } = await get(
+        `/operator-journey/organisations/${ORGANISATION}`
+      )
+
+      const document = text($, '[data-testid="document"]')
+      for (const value of [
+        '"line1": "2 Q*** S***"',
+        '"postcode": "B** 4**"',
+        '"formattedRegisteredAddress": "2 Q*** S**** B****** B** 4**"',
+        '"phone": "0**** 9*****"',
+        '"contactId": "c**"',
+        '"roles": [ "A*******" ]'
+      ]) {
+        expect(document).toContain(value)
+      }
+      for (const value of [
+        'Quay Side',
+        'BS1 4AA',
+        '01632 960004',
+        'Approver'
+      ]) {
+        expect(response.payload).not.toContain(value)
+      }
+    })
+
     test('is kept out of the audit', async () => {
       serve()
 

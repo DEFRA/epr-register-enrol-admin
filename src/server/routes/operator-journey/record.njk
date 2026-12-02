@@ -31,7 +31,7 @@
       {% if caption %}
         <p class="govuk-body-s" data-testid="version-caption">{{ caption }}</p>
       {% endif %}
-      <p class="govuk-body-s">The document as stored. People’s names and email addresses are masked.</p>
+      <p class="govuk-body-s">The document as stored. Personal data, such as names, email addresses, phone numbers and addresses, is masked.</p>
       <pre class="app-document" data-testid="document" tabindex="0"><code>
         {%- for line in lines -%}
           {{ line.indent }}{% if line.key is defined %}<span class="app-document__key">{{ line.key | dump }}</span>: {% endif -%}

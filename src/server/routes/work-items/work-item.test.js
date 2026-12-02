@@ -806,7 +806,7 @@ describe('Viewing a case management work item', () => {
         const { $ } = await get(PAGE)
 
         expect(text($, '[data-testid="document-intro"]')).toBe(
-          'The work item document. Notes are hidden whole until a logged Show. People’s names and email addresses are masked.'
+          'The work item document. Notes are hidden whole until a logged Show. Personal data, such as names, email addresses, phone numbers and addresses, is masked.'
         )
       })
 
@@ -988,13 +988,13 @@ describe('Viewing a case management work item', () => {
       ])
     })
 
-    test('shows the Application summary as Case management does, without download links', async () => {
+    test('shows the Application summary as Case management does, without download links, the site address masked (RA-754 AC11)', async () => {
       useFakeWorkItem()
 
       const { $ } = await get(PAGE)
 
       expect(summaryRows($, 'application-details')).toEqual([
-        ['Location', '1 Mill Lane, Halifax HX1 1AA'],
+        ['Location', '1 M*** L***, H****** H** 1**'],
         ['Material', 'Plastic'],
         ['PRN tonnage', 'Up to 5,000 tonnes'],
         ['PRN authorisers', 'P** A*********'],
@@ -1185,7 +1185,7 @@ describe('Viewing a case management work item', () => {
       )
     })
 
-    test('shows Additional information as Case management does, with the contact and registered name masked', async () => {
+    test('shows Additional information as Case management does, with the registered name, contact and address masked (RA-754 AC11)', async () => {
       useFakeWorkItem()
 
       const { $ } = await get(`${PAGE}?tab=additional-information`)
@@ -1193,13 +1193,13 @@ describe('Viewing a case management work item', () => {
       expect(summaryRows($, 'additional-information')).toEqual([
         ['Registered name', 'C***** V***** R******** L**'],
         ['Companies house number', '01234567'],
-        ['Location', '1 Mill Lane, Halifax, HX1 1AA'],
+        ['Location', '1 M*** L***, H******, H** 1**'],
         ['Permit numbers', 'EPR/AB1234CD'],
         ["Last year's accreditation number", 'None'],
         ['Contact full name', 'S** C******'],
         ['Contact email', 's***@e******.com'],
-        ['Contact phone number', '01632 960000'],
-        ['Contact job title', 'Operations manager']
+        ['Contact phone number', '0**** 9*****'],
+        ['Contact job title', 'O********* m******']
       ])
     })
 
@@ -1401,7 +1401,7 @@ describe('Viewing a case management work item', () => {
       await get(`${PAGE}?tab=additional-information`)
 
       expect(text($, '[data-testid="app-detail-value-site-address"]')).toBe(
-        '1 Mill Lane, Halifax HX1 1AA'
+        '1 M*** L***, H****** H** 1**'
       )
       expect(warnLogs()).toEqual(
         Array(2).fill(
@@ -1442,7 +1442,7 @@ describe('Viewing a case management work item', () => {
       const { $ } = await get(PAGE)
 
       expect(text($, '[data-testid="regulator-view-intro"]')).toBe(
-        'What a caseworker sees for this work item in case management, built the same way: the same layout, wording and formatting, from the same document. People’s names and email addresses are masked. Nothing here can be changed.'
+        'What a caseworker sees for this work item in case management, built the same way: the same layout, wording and formatting, from the same document. Personal data, such as names, email addresses, phone numbers and addresses, is masked. Nothing here can be changed.'
       )
       expect(
         regulator($).find('[data-testid="mfe-header"] img').attr('alt')

@@ -1,0 +1,11 @@
+{% extends 'layouts/page.njk' %}
+
+{# A record page's not-found page (AC04 of RA-750 and RA-754): no record has #}
+{# the id or reference in the link, or the record has no such version. #}
+{% block content %}
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+  <p class="govuk-body" data-testid="not-found">
+    {{- message }}{% if id %} <span class="app-details__reference">{{ id }}</span>.{% endif -%}
+  </p>
+  <p class="govuk-body">Check {{ check }}, or <a class="govuk-link" href="/search">search for {{ searchFor }}</a>.</p>
+{% endblock %}

@@ -12,9 +12,13 @@ const searchCrumb = { text: 'Search', href: '/search' }
 // AC04: a reference no application has, or one that couldn't be one.
 function notFound(h, reference) {
   return h
-    .view('accreditation-applications/not-found', {
+    .view('error/record-not-found', {
       pageTitle: 'Accreditation application not found',
-      reference,
+      heading: 'Accreditation application not found',
+      message: 'No accreditation application has the reference',
+      id: reference,
+      check: 'the reference',
+      searchFor: 'the application',
       breadcrumbs: [searchCrumb, { text: 'Not found' }]
     })
     .code(statusCodes.notFound)

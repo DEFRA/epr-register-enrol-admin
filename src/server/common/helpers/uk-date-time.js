@@ -27,3 +27,13 @@ export function ukDateTime(value) {
     ? undefined
     : { date: ukDate.format(date), time: ukTime.format(date) }
 }
+
+/**
+ * An instant for a record's page, in UK time, as "3 Nov 2026, 14:05".
+ *
+ * @param {string} instant an ISO-8601 instant
+ */
+export function ukDateTimeText(instant) {
+  const { date, time } = ukDateTime(instant)
+  return `${date}, ${time}`
+}

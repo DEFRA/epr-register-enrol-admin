@@ -3,6 +3,7 @@ import Joi from 'joi'
 import { auditRecordView } from '#/server/common/helpers/audit.js'
 import {
   getOperatorJourneyDocument,
+  getOperatorJourneyVersionDocument,
   getOperatorJourneyVersions,
   searchRecords
 } from '#/server/common/helpers/backend-api/backend-api.js'
@@ -14,13 +15,14 @@ import {
   operatorJourneyRecordHref,
   statusCell
 } from '#/server/common/helpers/record-types.js'
+import { ukDateTimeText } from '#/server/common/helpers/uk-date-time.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import {
   RECORD_PAGES,
   recordIdParam,
   recordQuery,
+  referenceOf,
   statusChangedAt,
-  ukDateTimeText,
   versionCaption
 } from './record.js'
 
@@ -38,18 +40,27 @@ const searchCrumb = (type) => ({
   href: type ? `/search?type=${type.value}` : '/search'
 })
 
+// Every answer the page gives holds the record's data, or says whether it
+// exists: never cached.
+const noStore = (response) => response.header('cache-control', 'no-store')
+
 // AC04: a record that doesn't exist, or an id, record type or version that
-// couldn't be one.
+// couldn't be one, on the not-found page the Legacy record page has (RA-750).
 function notFound(h, { type, id, what }) {
-  return h
-    .view('operator-journey/not-found', {
-      pageTitle: `${what} not found`,
-      what,
-      id,
-      breadcrumbs: [searchCrumb(type), { text: 'Not found' }]
-    })
-    .code(statusCodes.notFound)
-    .header('cache-control', 'no-store')
+  return noStore(
+    h
+      .view('error/record-not-found', {
+        pageTitle: `${what} not found`,
+        heading: `${what} not found`,
+        ...(what === 'Version'
+          ? { message: 'This record has no such version.' }
+          : { message: 'No Operator journey record has the ID', id }),
+        check: 'the link',
+        searchFor: 'the record',
+        breadcrumbs: [searchCrumb(type), { text: 'Not found' }]
+      })
+      .code(statusCodes.notFound)
+  )
 }
 
 // What failed, in plain words, for the banner (AGENTS.md, Errors).
@@ -57,6 +68,18 @@ const unavailableText = (type) =>
   `Operator journey ${type.noun.many} are unavailable right now. Try again later.`
 const lookupUnavailableText = (key) =>
   `${key} is unavailable right now, so it is not shown. Try again later.`
+
+function unavailablePage(h, { type, recordId }) {
+  return noStore(
+    h.view('operator-journey/record', {
+      pageTitle: recordId,
+      heading: recordId,
+      typeCaption: type.noun.one,
+      breadcrumbs: [searchCrumb(type), { text: recordId }],
+      unavailable: [unavailableText(type)]
+    })
+  )
+}
 
 // A registration number or application reference, which only the registration
 // or application holds (AC05): the accreditation has their ids. Asks the
@@ -84,38 +107,48 @@ async function lookup({ key, type: typeValue, field, id }, document, logger) {
     return { key, unavailable: true }
   }
   // Null in the backend's contract when the record holds none yet.
-  return { key, value: held(row[field]) ?? undefined, reference: true }
+  return { key, value: held(row[field]), reference: true }
 }
 
-// The core details (AC05) of the record's current version: the type's own,
-// the numbers only other records hold, the status and the date it changed,
-// and the entity ID.
-async function coreDetails({ type, page, current, versions }, logger) {
-  const { document } = current
+// The record's identity: for a versioned type its status, the date that
+// changed, and its entity ID; for any other its own ID. The ID is the one the
+// page was asked for, which the backend's answers were checked against.
+const identityDetails = ({ type, recordId, document, versions }, logger) =>
+  versions
+    ? [
+        {
+          key: 'Status',
+          tag: statusCell(
+            type,
+            { id: recordId, status: document.status },
+            logger
+          ).tag,
+          since: ukDateTimeText(statusChangedAt(versions))
+        },
+        { key: 'Entity ID', value: recordId, reference: true }
+      ]
+    : [{ key: 'ID', value: recordId, reference: true }]
+
+// The core details (AC05) of the record's current version, in AC05's order:
+// its own reference, its status and the date it changed, its entity ID, then
+// its other details and the numbers only other records hold.
+async function coreDetails(record, logger) {
+  const { type, page, document } = record
   const others = await Promise.all(
-    (page.lookups ?? []).map((spec) => lookup(spec, document, logger))
+    page.lookups.map((spec) => lookup(spec, document, logger))
   )
-  const rows = [
-    ...page.details(document).map((detail) => ({
-      ...detail,
-      value: held(detail.value) ?? undefined
-    })),
-    ...others,
-    versions
-      ? { key: 'Entity ID', value: document.entityId.$oid, reference: true }
-      : { key: 'ID', value: document._id.$oid, reference: true }
+  return [
+    {
+      key: type.reference.heading,
+      value: referenceOf(page, document),
+      reference: true
+    },
+    ...identityDetails(record, logger),
+    ...page
+      .details(document)
+      .map((detail) => ({ ...detail, value: held(detail.value) })),
+    ...others
   ]
-  return {
-    rows,
-    status: versions && {
-      ...statusCell(
-        type,
-        { id: document.entityId.$oid, status: document.status },
-        logger
-      ).tag,
-      since: ukDateTimeText(statusChangedAt(versions))
-    }
-  }
 }
 
 const versionRow = (type, recordId, v) => ({
@@ -129,6 +162,95 @@ const versionRow = (type, recordId, v) => ({
   href: `${operatorJourneyRecordHref(type, recordId, v.isCurrent ? undefined : v.version)}#document`
 })
 
+// An organisation is not versioned (AC10): its one document, by its id. It
+// has no versions to ask for.
+async function readUnversioned({ type, page, recordId, wanted }, logger) {
+  if (wanted !== undefined) {
+    return { notFound: 'Version' }
+  }
+  const result = await getOperatorJourneyDocument(
+    type,
+    recordId,
+    page.schema,
+    logger
+  )
+  if (result.notFound) {
+    return { notFound: 'Record' }
+  }
+  return result.ok ? { documents: [result.document] } : { unavailable: true }
+}
+
+// A versioned record: every version (the Versions tab), and the documents of
+// the current version and of the one asked for when it is another.
+async function readVersioned({ type, page, recordId, wanted }, logger) {
+  const versionList = await getOperatorJourneyVersions(type, recordId, logger)
+  if (versionList.notFound) {
+    return { notFound: 'Record' }
+  }
+  if (!versionList.ok) {
+    return { unavailable: true }
+  }
+  const current = versionList.versions.find((v) => v.isCurrent)
+  const asked =
+    wanted === undefined
+      ? current
+      : versionList.versions.find((v) => v.version === wanted)
+  if (!asked) {
+    return { notFound: 'Version' }
+  }
+  const results = await Promise.all(
+    [...new Set([current, asked])].map((item) =>
+      getOperatorJourneyVersionDocument(
+        type,
+        recordId,
+        item,
+        page.schema,
+        logger
+      )
+    )
+  )
+  if (!results.every(({ ok }) => ok)) {
+    return { unavailable: true }
+  }
+  return {
+    documents: results.map(({ document }) => document),
+    versionList,
+    shownVersion: asked
+  }
+}
+
+// The page for a record that was read: masked here, before anything reaches
+// the view (AGENTS.md).
+async function recordPage({ type, page, recordId, record }, logger) {
+  const documents = record.documents.map(maskPersonalData)
+  const [document] = documents
+  const { versionList, shownVersion } = record
+  const versions = versionList && maskPersonalData(versionList.versions)
+  const details = await coreDetails(
+    { type, page, recordId, document, versions },
+    logger
+  )
+  const title = referenceOf(page, document) ?? recordId
+  return {
+    pageTitle: title,
+    heading: title,
+    typeCaption: type.noun.one,
+    breadcrumbs: [searchCrumb(type), { text: title }],
+    unavailable: details
+      .filter(({ unavailable }) => unavailable)
+      .map(({ key }) => lookupUnavailableText(key)),
+    details,
+    lines: documentLines(documents.at(-1)),
+    ...(versions && {
+      caption: versionCaption(shownVersion, versionList.totalVersions),
+      documentTab: shownVersion.isCurrent
+        ? 'Current version'
+        : `Version ${shownVersion.version}`,
+      versions: versions.map((v) => versionRow(type, recordId, v))
+    })
+  }
+}
+
 const params = Joi.object({
   recordType: Joi.string().valid(...types.keys()),
   recordId: recordIdParam
@@ -137,128 +259,30 @@ const params = Joi.object({
 async function handler(request, h) {
   const { recordType, recordId } = request.params
   const { version: wanted } = request.query
-  const { user } = request.auth.credentials
   const { logger } = request
   const type = types.get(recordType)
   const page = RECORD_PAGES[recordType]
   const audit = (outcome) =>
     auditRecordView(
       VIEW_AUDIT,
-      user,
+      request.auth.credentials.user,
       { recordType, id: recordId, ...(wanted && { version: wanted }) },
       outcome
     )
-  const gone = (what) => {
+
+  const read = page.versioned ? readVersioned : readUnversioned
+  const record = await read({ type, page, recordId, wanted }, logger)
+  if (record.notFound) {
     audit('not-found')
-    return notFound(h, { type, id: recordId, what })
+    return notFound(h, { type, id: recordId, what: record.notFound })
   }
-  const unavailable = (model = {}) => {
+  if (record.unavailable) {
     audit('unavailable')
-    return h
-      .view('operator-journey/record', {
-        pageTitle: recordId,
-        heading: recordId,
-        typeCaption: type.noun.one,
-        breadcrumbs: [searchCrumb(type), { text: recordId }],
-        unavailable: [unavailableText(type)],
-        ...model
-      })
-      .header('cache-control', 'no-store')
+    return unavailablePage(h, { type, recordId })
   }
-
-  // The versions (Versions tab), and which of them is current and which is
-  // asked for. An organisation is not versioned (AC10): it has no versions
-  // to list or to ask for.
-  let list
-  let items = [{ id: recordId }]
-  if (type.versioned) {
-    list = await getOperatorJourneyVersions(type, recordId, logger)
-    if (list.notFound) {
-      return gone('Record')
-    }
-    if (!list.ok) {
-      return unavailable()
-    }
-    items = [list.versions.find((v) => v.isCurrent)]
-    if (wanted !== undefined) {
-      const asked = list.versions.find((v) => v.version === wanted)
-      if (!asked) {
-        return gone('Version')
-      }
-      if (asked !== items[0]) {
-        items.push(asked)
-      }
-    }
-  } else if (wanted !== undefined) {
-    return gone('Version')
-  }
-
-  // The current version's document, and the one asked for when it is another.
-  const results = await Promise.all(
-    items.map((item) =>
-      getOperatorJourneyDocument(type, item.id, page.schema, logger)
-    )
-  )
-  if (results.some(({ notFound: missing }) => missing)) {
-    if (!type.versioned) {
-      return gone('Record')
-    }
-    // The list names a document the backend says it does not have.
-    logger.error(
-      { record: { type: type.value, id: recordId } },
-      `${UPSTREAM} GET ${type.path}/{id} found no document for a version it listed`
-    )
-    return unavailable()
-  }
-  if (!results.every(({ ok }) => ok)) {
-    return unavailable()
-  }
-
-  // A version's document must be the one its list item describes.
-  const documents = results.map(({ document }) => maskPersonalData(document))
-  const disagrees = items.some(
-    (item, i) =>
-      type.versioned &&
-      (results[i].document.entityId.$oid !== recordId ||
-        results[i].document.version !== item.version ||
-        results[i].document.status !== item.status)
-  )
-  if (disagrees) {
-    logger.error(
-      { record: { type: type.value, id: recordId } },
-      `${UPSTREAM} GET ${type.path}/{id} returned a document that does not match the version it was listed as`
-    )
-    return unavailable()
-  }
-
-  const current = { document: documents[0] }
-  const shown = documents.at(-1)
-  const versions = list && maskPersonalData(list.versions)
-  const details = await coreDetails({ type, page, current, versions }, logger)
-  const title = page.title(current.document) ?? details.rows.at(-1).value
+  const model = await recordPage({ type, page, recordId, record }, logger)
   audit('found')
-
-  const shownItem = items.at(-1)
-  return h
-    .view('operator-journey/record', {
-      pageTitle: title,
-      heading: title,
-      typeCaption: type.noun.one,
-      breadcrumbs: [searchCrumb(type), { text: title }],
-      unavailable: details.rows
-        .filter(({ unavailable: missing }) => missing)
-        .map(({ key }) => lookupUnavailableText(key)),
-      details,
-      lines: documentLines(shown),
-      ...(versions && {
-        caption: versionCaption(shownItem, list.totalVersions),
-        documentTab: shownItem.isCurrent
-          ? 'Current version'
-          : `Version ${shownItem.version}`,
-        versions: versions.map((v) => versionRow(type, recordId, v))
-      })
-    })
-    .header('cache-control', 'no-store')
+  return noStore(h.view('operator-journey/record', model))
 }
 
 export const operatorJourney = {

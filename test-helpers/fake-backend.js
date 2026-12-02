@@ -5,6 +5,11 @@ import { mswServer } from './msw-server.js'
 // Where the default config looks for epr-register-enrol-backend.
 export const BACKEND_URL = 'http://localhost:8080'
 
+// The people in the stored documents, whose details tests check are masked.
+const PHONE = '07700 900123'
+const MARY_CLARKE = 'Mary Clarke'
+const MARY_CLARKE_EMAIL = 'mary.clarke@example.com'
+
 /**
  * A stored Legacy accreditation application as GET
  * /admin/accreditation-applications returns it, personal data included,
@@ -40,7 +45,7 @@ export function legacyApplication(overrides = {}) {
     submitterContactDetails: {
       fullName: 'Sam Contact',
       email: 'sam.contact@example.com',
-      phone: '07700 900123',
+      phone: PHONE,
       jobTitle: 'Compliance manager'
     },
     prns: { signatories: [{ fullName: 'Pat Signatory' }] },
@@ -104,22 +109,20 @@ export function storedApplication(overrides = {}) {
     accreditationReference: 'A27ER5003180009GL',
     withdrawalReason: '',
     submittedBy: {
-      fullName: 'Mary Clarke',
+      fullName: MARY_CLARKE,
       jobTitle: 'Operations Director',
-      email: 'mary.clarke@example.com'
+      email: MARY_CLARKE_EMAIL
     },
     submitterContactDetails: {
       fullName: 'Sam Contact',
       email: 'sam@example.com',
-      phone: '07700 900123'
+      phone: PHONE
     },
     updatedAt: { $date: '2026-12-03T15:12:00Z' },
     version: 14,
     prns: {
       plannedTonnageBand: 2,
-      authorisers: [
-        { fullName: 'Mary Clarke', email: 'mary.clarke@example.com' }
-      ],
+      authorisers: [{ fullName: MARY_CLARKE, email: MARY_CLARKE_EMAIL }],
       sectionStatus: 3
     },
     retiredField: 'kept as stored',
@@ -290,9 +293,9 @@ export function storedAccreditationVersion(overrides = {}) {
     tonnageBand: 'up_to_5000',
     signatories: [
       {
-        fullName: 'Mary Clarke',
-        email: 'mary.clarke@example.com',
-        phone: '07700 900123'
+        fullName: MARY_CLARKE,
+        email: MARY_CLARKE_EMAIL,
+        phone: PHONE
       }
     ],
     ...overrides

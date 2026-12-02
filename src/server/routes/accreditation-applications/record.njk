@@ -1,16 +1,12 @@
 {% extends 'layouts/page.njk' %}
 
-{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "partials/unavailable/macros.njk" import unavailableBanner %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "partials/copy/macros.njk" import copyButton, copyIcon %}
 
 {% block content %}
   {% if unavailable %}
-    {{ govukNotificationBanner({
-      titleText: "Important",
-      text: "Legacy accreditation application data is unavailable right now. Try again later.",
-      attributes: { "data-testid": "unavailable" }
-    }) }}
+    {{ unavailableBanner(["Legacy accreditation application data is unavailable right now. Try again later."]) }}
   {% endif %}
 
   <p class="govuk-visually-hidden" aria-live="polite" data-copy-status></p>

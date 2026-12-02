@@ -139,7 +139,7 @@ const materialFilter = {
  * @property {string} value its `type` in this page's URL
  * @property {string} text its name in the record type choice
  * @property {boolean} inUrl whether its links name it (the Legacy type is what a URL with no type means, so its links don't)
- * @property {boolean} [versioned] whether the type keeps every version of a record, so its record page has a Versions tab (an Operator journey type only)
+ * @property {{ heading: string, field: string }} [reference] an Operator journey type's own reference: what it is called, and its search row's field
  * @property {string} title the page's title and heading for it
  * @property {{ one: string, many: string }} noun what one and many of it are called
  * @property {{ one: string, many: string }} counted what the "Showing" line counts
@@ -320,7 +320,6 @@ export const held = (value) =>
 // organisation's name (masked, Tom's decision for AC14) and number, and when
 // it last changed. Nothing else from the item reaches the page.
 function operatorJourneyType({
-  versioned,
   noun,
   searchFields: fields,
   filters,
@@ -331,8 +330,8 @@ function operatorJourneyType({
   const type = {
     ...rest,
     inUrl: true,
-    versioned,
     statuses,
+    reference,
     title: `Search Operator journey ${noun.many}`,
     noun,
     counted: noun,
@@ -387,7 +386,6 @@ export const RECORD_TYPES = [
   LEGACY,
   operatorJourneyType({
     value: 'accreditations',
-    versioned: true,
     text: 'Operator journey: accreditations',
     noun: { one: 'accreditation', many: 'accreditations' },
     path: '/admin/operator-journey/accreditations',
@@ -424,7 +422,6 @@ export const RECORD_TYPES = [
   }),
   operatorJourneyType({
     value: 'accreditation-applications',
-    versioned: true,
     text: 'Operator journey: accreditation applications',
     noun: {
       one: 'accreditation application',
@@ -454,7 +451,6 @@ export const RECORD_TYPES = [
   }),
   operatorJourneyType({
     value: 'registrations',
-    versioned: true,
     text: 'Operator journey: registrations',
     noun: { one: 'registration', many: 'registrations' },
     path: '/admin/operator-journey/registrations',
@@ -475,7 +471,6 @@ export const RECORD_TYPES = [
   }),
   operatorJourneyType({
     value: 'organisations',
-    versioned: false,
     text: 'Operator journey: organisations',
     noun: { one: 'organisation', many: 'organisations' },
     path: '/admin/operator-journey/organisations',
@@ -496,7 +491,6 @@ export const RECORD_TYPES = [
   }),
   operatorJourneyType({
     value: 'overseas-sites',
-    versioned: true,
     text: 'Operator journey: overseas reprocessing sites',
     noun: {
       one: 'overseas reprocessing site',

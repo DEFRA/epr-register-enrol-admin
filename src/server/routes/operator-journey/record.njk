@@ -1,6 +1,6 @@
 {% extends 'layouts/page.njk' %}
 
-{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "partials/unavailable/macros.njk" import unavailableBanner %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "partials/copy/macros.njk" import copyButton, copyIcon %}
 
@@ -10,16 +10,7 @@
 
 {% block content %}
   {% if unavailable.length %}
-    {% set unavailableHtml %}
-      {% for message in unavailable %}
-        <p class="govuk-notification-banner__heading">{{ message }}</p>
-      {% endfor %}
-    {% endset %}
-    {{ govukNotificationBanner({
-      titleText: "Important",
-      html: unavailableHtml,
-      attributes: { "data-testid": "unavailable" }
-    }) }}
+    {{ unavailableBanner(unavailable) }}
   {% endif %}
 
   <p class="govuk-visually-hidden" aria-live="polite" data-copy-status></p>
@@ -114,31 +105,29 @@
         <section class="app-panel app-panel--details" data-testid="core-details" aria-labelledby="core-details-heading">
           <h2 class="govuk-heading-m" id="core-details-heading">Core details</h2>
           <dl class="app-details app-details--stacked">
-            {% if details.status %}
-              <div class="app-details__item">
-                <dt class="govuk-heading-s govuk-!-margin-bottom-1">Status</dt>
-                <dd class="govuk-!-margin-left-0">
-                  <span>
-                    {{- govukTag(details.status) -}}
-                    <span class="govuk-caption-s app-details__caption" data-testid="status-since">Changed {{ details.status.since }}</span>
-                  </span>
-                  {{ copyButton(details.status.text, "status") }}
-                </dd>
-              </div>
-            {% endif %}
-            {% for row in details.rows %}
+            {% for row in details %}
               <div class="app-details__item">
                 <dt class="govuk-heading-s govuk-!-margin-bottom-1">{{ row.key }}</dt>
-                <dd class="govuk-body govuk-!-margin-bottom-0 govuk-!-margin-left-0">
-                  {%- if row.value -%}
-                    <span{% if row.reference %} class="app-details__reference"{% endif %}>{{ row.value }}</span>
-                    {{ copyButton(row.value, row.key | lower) }}
-                  {%- elif row.unavailable -%}
-                    <span class="govuk-hint govuk-!-margin-bottom-0">Unavailable</span>
-                  {%- else -%}
-                    <span class="govuk-hint govuk-!-margin-bottom-0">None</span>
-                  {%- endif -%}
-                </dd>
+                {% if row.tag %}
+                  <dd class="govuk-!-margin-left-0">
+                    <span>
+                      {{- govukTag(row.tag) -}}
+                      <span class="govuk-caption-s app-details__caption" data-testid="status-since">Changed {{ row.since }}</span>
+                    </span>
+                    {{ copyButton(row.tag.text, row.key | lower) }}
+                  </dd>
+                {% else %}
+                  <dd class="govuk-body govuk-!-margin-bottom-0 govuk-!-margin-left-0">
+                    {%- if row.value -%}
+                      <span{% if row.reference %} class="app-details__reference"{% endif %}>{{ row.value }}</span>
+                      {{ copyButton(row.value, row.key | lower) }}
+                    {%- elif row.unavailable -%}
+                      <span class="govuk-hint govuk-!-margin-bottom-0">Unavailable</span>
+                    {%- else -%}
+                      <span class="govuk-hint govuk-!-margin-bottom-0">None</span>
+                    {%- endif -%}
+                  </dd>
+                {% endif %}
               </div>
             {% endfor %}
           </dl>

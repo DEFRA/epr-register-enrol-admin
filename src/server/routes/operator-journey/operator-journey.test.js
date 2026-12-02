@@ -320,11 +320,11 @@ describe('Viewing an Operator journey record', () => {
       const { $ } = await get(PAGE)
 
       expect(coreDetails($)).toEqual([
-        ['Status', 'Approved Changed 20 Oct 2026, 10:00'],
         ['Accreditation number', 'A27ER5001120018PL'],
+        ['Status', 'Approved Changed 20 Oct 2026, 10:00'],
+        ['Entity ID', ENTITY],
         ['Registration number', 'R25ER5001120018PL'],
-        ['Application reference', 'AP27EA500500ABPL'],
-        ['Entity ID', ENTITY]
+        ['Application reference', 'AP27EA500500ABPL']
       ])
       expect(
         $('[data-testid="core-details"] .govuk-tag').attr('class')
@@ -353,15 +353,15 @@ describe('Viewing an Operator journey record', () => {
         .map((_i, button) => $(button).attr('data-copy'))
         .get()
       expect(copied).toEqual([
-        'Approved',
         'A27ER5001120018PL',
+        'Approved',
+        ENTITY,
         'R25ER5001120018PL',
-        'AP27EA500500ABPL',
-        ENTITY
+        'AP27EA500500ABPL'
       ])
-      expect(text($, '[data-testid="core-details"] [data-copy]:first')).toBe(
-        'Copy status'
-      )
+      expect(
+        text($, '[data-testid="core-details"] [data-copy="Approved"]')
+      ).toBe('Copy status')
       expect($('[data-copy]').first().attr('hidden')).toBeDefined()
     })
 
@@ -444,7 +444,7 @@ describe('Viewing an Operator journey record', () => {
 
       const { $ } = await get(PAGE)
 
-      expect(coreDetails($)[0]).toEqual([
+      expect(coreDetails($)[1]).toEqual([
         'Status',
         'Approved Changed 10 Oct 2026, 10:00'
       ])
@@ -461,11 +461,11 @@ describe('Viewing an Operator journey record', () => {
           nation: 'NorthernIreland'
         },
         [
-          ['Status', 'Created Changed 1 Nov 2026, 10:00'],
           ['Registration number', 'R25ER5001120018PL'],
+          ['Status', 'Created Changed 1 Nov 2026, 10:00'],
+          ['Entity ID', ENTITY],
           ['Material', 'Plastic'],
-          ['Nation', 'Northern Ireland'],
-          ['Entity ID', ENTITY]
+          ['Nation', 'Northern Ireland']
         ]
       ],
       [
@@ -477,10 +477,10 @@ describe('Viewing an Operator journey record', () => {
           status: 'DulyMade'
         },
         [
-          ['Status', 'Duly made Changed 1 Nov 2026, 10:00'],
           ['Application reference', 'AP27EA500500ABPL'],
-          ['Registration number', 'R25ER5001120018PL'],
-          ['Entity ID', ENTITY]
+          ['Status', 'Duly made Changed 1 Nov 2026, 10:00'],
+          ['Entity ID', ENTITY],
+          ['Registration number', 'R25ER5001120018PL']
         ]
       ],
       [
@@ -493,11 +493,11 @@ describe('Viewing an Operator journey record', () => {
           status: 'Approved'
         },
         [
-          ['Status', 'Approved Changed 1 Nov 2026, 10:00'],
           ['ORS ID', 'ORS-0001'],
+          ['Status', 'Approved Changed 1 Nov 2026, 10:00'],
+          ['Entity ID', ENTITY],
           ['Site name', 'Rotterdam Polymer Works'],
-          ['Country', 'Netherlands'],
-          ['Entity ID', ENTITY]
+          ['Country', 'Netherlands']
         ]
       ]
     ])('for %s, show that type’s own', async (type, fields, expected) => {
@@ -541,7 +541,7 @@ describe('Viewing an Operator journey record', () => {
       const { response, $ } = await get(PAGE)
 
       expect(response.statusCode).toBe(200)
-      expect(coreDetails($)[0]).toEqual([
+      expect(coreDetails($)[1]).toEqual([
         'Status',
         'Paused Changed 1 Oct 2026, 10:00'
       ])
@@ -663,7 +663,7 @@ describe('Viewing an Operator journey record', () => {
       const document = text(earlier, '[data-testid="document"]')
       expect(document).toContain('"version": 2')
       expect(document).toContain('"status": "Suspended"')
-      expect(coreDetails(earlier)[0]).toEqual([
+      expect(coreDetails(earlier)[1]).toEqual([
         'Status',
         'Approved Changed 20 Oct 2026, 10:00'
       ])
@@ -746,8 +746,8 @@ describe('Viewing an Operator journey record', () => {
       )
       expect(coreDetails($)).toEqual([
         ['Organisation number', '500112'],
-        ['ReEx organisation ID', 'a7d1c2e3-0000-4000-8000-000000000718'],
-        ['ID', ORGANISATION]
+        ['ID', ORGANISATION],
+        ['ReEx organisation ID', 'a7d1c2e3-0000-4000-8000-000000000718']
       ])
       expect(viewAudits()).toEqual([
         expect.objectContaining({

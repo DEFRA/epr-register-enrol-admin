@@ -2,7 +2,6 @@ import Joi from 'joi'
 
 import { nationName } from '#/server/common/helpers/legacy-application.js'
 import { held } from '#/server/common/helpers/record-types.js'
-import { ukDateTime } from '#/server/common/helpers/uk-date-time.js'
 
 /**
  * What the Operator journey Record page (RA-754) knows about each record
@@ -41,52 +40,55 @@ const versionedDocument = (fields) =>
     ...fields
   }).unknown(true)
 
-const text = (value) => (value === undefined ? undefined : String(value))
+// A stored value as the page's text: a number as its digits.
+const asText = (value) => (value === undefined ? undefined : String(value))
+
+const REGISTRATION_NUMBER = 'Registration number'
+
+// A registration's number, which only the registration holds (AC05): the
+// document has its id.
+const registrationNumberLookup = (id) => ({
+  key: REGISTRATION_NUMBER,
+  type: 'registrations',
+  field: 'registrationNumber',
+  id
+})
 
 /**
  * @typedef {object} Detail one core detail
  * @property {string} key
- * @property {string} [value] what it copies, when it holds one
+ * @property {string | null} [value] what it copies, when it holds one
  * @property {{ text: string, classes: string }} [tag] the status, for the Status detail
- * @property {string} [since] the date the status changed
+ * @property {string} [since] the date the status changed, for the Status detail
  * @property {boolean} [unavailable] its value couldn't be looked up
  * @property {boolean} [reference] shown in the monospace face
  */
 
 /**
  * @typedef {object} RecordPage
+ * @property {boolean} versioned whether the type keeps every version of a record, so its page has a Versions tab (AC10)
  * @property {import('joi').Schema} schema what a stored document of the type must hold besides its `_id`
- * @property {(document: object) => string | undefined} title the document's own reference, for the page's heading; none when it holds none
- * @property {(document: object) => Detail[]} details the type's own details, from the current version's document
- * @property {{ key: string, type: string, field: string, id: (document: object) => string | undefined }[]} [lookups]
+ * @property {string} reference the document's field holding its own reference, the first core detail and the page's heading, under the type's reference heading
+ * @property {(document: object) => Detail[]} details the type's other details, from the current version's document
+ * @property {{ key: string, type: string, field: string, id: (document: object) => string | undefined }[]} lookups
  *   details only another record holds: its name, the record type to ask, the field of its search row that holds it, and the id of the record in the document
  */
 
 /** @type {Record<string, RecordPage>} */
 export const RECORD_PAGES = {
   accreditations: {
+    versioned: true,
     schema: versionedDocument({
       registrationId: objectId.required(),
       applicationId: objectId,
       accreditationNumber: blankable
     }),
-    title: (document) => held(document.accreditationNumber),
-    details: (document) => [
-      {
-        key: 'Accreditation number',
-        value: document.accreditationNumber,
-        reference: true
-      }
-    ],
+    reference: 'accreditationNumber',
+    details: () => [],
     // AC05: the accreditation holds only the ids of its registration and
     // application; their numbers are theirs.
     lookups: [
-      {
-        key: 'Registration number',
-        type: 'registrations',
-        field: 'registrationNumber',
-        id: (document) => document.registrationId.$oid
-      },
+      registrationNumberLookup((document) => document.registrationId.$oid),
       {
         key: 'Application reference',
         type: 'accreditation-applications',
@@ -96,78 +98,73 @@ export const RECORD_PAGES = {
     ]
   },
   'accreditation-applications': {
+    versioned: true,
     schema: versionedDocument({
       registrationId: objectId,
       applicationReference: blankable
     }),
-    title: (document) => held(document.applicationReference),
-    details: (document) => [
-      {
-        key: 'Application reference',
-        value: document.applicationReference,
-        reference: true
-      }
-    ],
+    reference: 'applicationReference',
+    details: () => [],
     lookups: [
-      {
-        key: 'Registration number',
-        type: 'registrations',
-        field: 'registrationNumber',
-        id: (document) => document.registrationId?.$oid
-      }
+      registrationNumberLookup((document) => document.registrationId?.$oid)
     ]
   },
   registrations: {
+    versioned: true,
     schema: versionedDocument({
       registrationNumber: blankable,
       material: Joi.string().required(),
       nation: Joi.string()
     }),
-    title: (document) => held(document.registrationNumber),
+    reference: 'registrationNumber',
     details: (document) => [
-      {
-        key: 'Registration number',
-        value: document.registrationNumber,
-        reference: true
-      },
       { key: 'Material', value: document.material },
       { key: 'Nation', value: nationName(document.nation) }
-    ]
+    ],
+    lookups: []
   },
   'overseas-sites': {
+    versioned: true,
     schema: versionedDocument({
       orsId: blankable,
       siteName: blankable,
       country: blankable
     }),
-    title: (document) => held(document.orsId),
+    reference: 'orsId',
     details: (document) => [
-      { key: 'ORS ID', value: document.orsId, reference: true },
       { key: 'Site name', value: document.siteName },
       { key: 'Country', value: document.country }
-    ]
+    ],
+    lookups: []
   },
   // Not versioned (AC10): no entity id or status, its own `_id` is the id.
   organisations: {
+    versioned: false,
     schema: Joi.object({
       reExOrganisationId: Joi.string().required(),
       organisationNumber: Joi.number().integer()
     }).unknown(true),
-    title: (document) => text(document.organisationNumber),
+    reference: 'organisationNumber',
     details: (document) => [
-      {
-        key: 'Organisation number',
-        value: text(document.organisationNumber),
-        reference: true
-      },
       {
         key: 'ReEx organisation ID',
         value: document.reExOrganisationId,
         reference: true
       }
-    ]
+    ],
+    lookups: []
   }
 }
+
+/**
+ * A document's own reference, as held: none when it holds none, or a blank.
+ *
+ * @param {RecordPage} page
+ * @param {object} document
+ * @returns {string | null | undefined}
+ */
+export const referenceOf = (page, document) =>
+  held(asText(document[page.reference]))
 
 /**
  * The date a record's status last changed: when the oldest version in the
@@ -186,16 +183,6 @@ export function statusChangedAt(versions) {
     run.push(version)
   }
   return run.at(-1).validFrom
-}
-
-/**
- * A date and time for the page, in UK time, as "3 Nov 2026, 14:05".
- *
- * @param {string} instant an ISO-8601 instant
- */
-export function ukDateTimeText(instant) {
-  const { date, time } = ukDateTime(instant)
-  return `${date}, ${time}`
 }
 
 /**

@@ -321,12 +321,12 @@ export async function getOperatorJourneyVersions(recordType, entityId, logger) {
   }
   const { body } = result
   const numbers = new Set(body.items.map(({ version }) => version))
-  const sound =
+  const consistent =
     body.entityId === entityId &&
     body.totalVersions === body.items.length &&
     numbers.size === body.items.length &&
     body.items.filter(({ isCurrent }) => isCurrent).length === 1
-  if (!sound) {
+  if (!consistent) {
     logger.error(
       `epr-register-enrol-backend GET ${logPath} returned versions that do not add up`
     )
@@ -378,4 +378,57 @@ export async function getOperatorJourneyDocument(
     return { ok: false }
   }
   return { ok: true, document: result.body }
+}
+
+/**
+ * Read the document of one version from a record's versions list, by its
+ * `id`. The list names the document, so the backend saying it has none is a
+ * failure, not a missing record; and the document must be the version its
+ * list item describes: the record's, with that version number and status.
+ *
+ * @param {{ value: string, path: string }} recordType a versioned record type
+ * @param {string} entityId the record's `id` in a search row
+ * @param {{ id: string, version: number, status: string }} item the version's item in the versions list
+ * @param {import('joi').Schema} schema what the type's document must hold, besides an `_id`
+ * @param {import('pino').Logger} logger the request's logger, for failures
+ * @returns {Promise<{ ok: true, document: object } | { ok: false }>}
+ */
+export async function getOperatorJourneyVersionDocument(
+  recordType,
+  entityId,
+  item,
+  schema,
+  logger
+) {
+  const result = await getOperatorJourneyDocument(
+    recordType,
+    item.id,
+    schema,
+    logger
+  )
+  const record = { record: { type: recordType.value, id: entityId } }
+  const logPath = `${recordType.path}/{id}`
+  if (result.notFound) {
+    logger.error(
+      record,
+      `epr-register-enrol-backend GET ${logPath} found no document for a version it listed`
+    )
+    return { ok: false }
+  }
+  if (!result.ok) {
+    return result
+  }
+  const { document } = result
+  const isListed =
+    document.entityId.$oid === entityId &&
+    document.version === item.version &&
+    document.status === item.status
+  if (!isListed) {
+    logger.error(
+      record,
+      `epr-register-enrol-backend GET ${logPath} returned a document that does not match the version it was listed as`
+    )
+    return { ok: false }
+  }
+  return result
 }

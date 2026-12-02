@@ -13,9 +13,9 @@
 //   received".
 // - Tabs: only the three AC09 names, as links to this page with ?tab=;
 //   DEFAULT_CASE_TAB_KEYS is exported; caseHasTab, HIDDEN_TAB_KEYS, the
-//   Recycling operations, Accreditation summary and Related change requests
-//   tab keys and relatedChangeRequestsTabText are left out (the work item
-//   route checks the type's caseTabs itself).
+//   Recycling operations, Accreditation summary and Related change
+//   applications tab keys and relatedChangeApplicationsTabText are left out
+//   (the work item route checks the type's caseTabs itself).
 // - Comments that pointed at management-fe files name the Admin UI's.
 import { formatDateShortGds } from '#/config/nunjucks/filters/format-date.js'
 import { formatChargeAmount } from './charge-amount.js'
@@ -333,7 +333,7 @@ export const ADDITIONAL_INFORMATION_TAB_KEY = 'additional-information'
 // Re-accreditation's tabs (RA-739, RA-495), which work-item-types.js gives
 // it. Admin UI: only the three tabs RA-752 AC09 names. management-fe hides
 // its Recycling operations tab; its add-ORS Accreditation summary (RA-769)
-// and Related change requests (RA-770) tabs are not in AC09.
+// and Related change applications (RA-770) tabs are not in AC09.
 export const DEFAULT_CASE_TAB_KEYS = [
   APPLICATION_SUMMARY_TAB_KEY,
   APPLICATION_HISTORY_TAB_KEY,

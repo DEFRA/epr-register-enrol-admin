@@ -1276,7 +1276,7 @@ describe('Viewing a case management work item', () => {
         'Rotterdam Reprocessing BV (ORS-001)'
       )
       expect(text($, '[data-testid="case-header-request-type"]')).toBe(
-        'New ORS accreditation'
+        'Add registered ORS to accreditation'
       )
       expect(
         $('[data-testid="case-tabs"] [data-testid^="tab-"]')

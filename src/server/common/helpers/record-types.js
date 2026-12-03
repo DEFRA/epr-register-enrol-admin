@@ -11,16 +11,32 @@ import {
   statusTag
 } from './legacy-application.js'
 import { maskName } from './mask-personal-data.js'
+import { PAYMENTS } from './payment-record-type.js'
 import { TAG_COLOURS } from './tag-colours.js'
+import {
+  NOT_HELD,
+  REGISTRATION_NUMBER,
+  STATUS,
+  held,
+  option,
+  searchFields,
+  searchHint,
+  statusCell
+} from './record-type-helpers.js'
 import { ukDateTime } from './uk-date-time.js'
 
-const REGISTRATION_NUMBER = 'Registration number'
+export { held, statusCell }
+export { PAYMENTS_TYPE } from './payment-record-type.js'
+
+// Shown in a Legacy row for a value the application has none of.
+const NONE = 'None'
 
 /**
  * The records the search page (/search) finds, one entry per record type:
- * the Legacy accreditation applications (RA-740) and the Operator journey
- * collections (RA-753), each read from epr-register-enrol-backend's admin API
- * (its docs/openapi/admin-api.yaml). Each entry is everything the page knows
+ * the Legacy accreditation applications (RA-740), the Operator journey
+ * collections (RA-753) and the payments (RA-600), each read from
+ * epr-register-enrol-backend's admin API (its docs/openapi/admin-api.yaml).
+ * Each entry is everything the page knows
  * about its type: its backend path, its wording, the fields its search box
  * searches, its filters, how a stored item is checked and how it is shown.
  * Another type is another entry.
@@ -41,43 +57,6 @@ export const operatorJourneyRecordHref = (type, id, version) =>
   `/operator-journey/${type.value}/${encodeURIComponent(id)}${
     version === undefined ? '' : `?version=${version}`
   }`
-
-// Shown for an organisation name or number the backend holds none of: ReEx
-// can leave either unset, and the backend's contract has them null then.
-const NOT_HELD = 'Not held'
-
-const option = (value, text = value) => ({ value, text })
-
-// The fields a search box can search, as the form lists them and as its hint
-// names them. On an Operator journey type `id` is matched exactly, the rest as
-// contains.
-const SEARCH_FIELDS = Object.fromEntries(
-  [
-    ['id', 'ID'],
-    ['accreditationNumber', 'Accreditation number'],
-    ['applicationReference', 'Application reference'],
-    ['registrationNumber', REGISTRATION_NUMBER],
-    ['orsId', 'ORS ID', 'ORS ID'],
-    ['organisationNumber', 'Organisation number'],
-    ['organisationName', 'Organisation name']
-  ].map(([value, text, hint = text.toLowerCase()]) => [
-    value,
-    { value, text, hint }
-  ])
-)
-
-const searchFields = (...names) => names.map((name) => SEARCH_FIELDS[name])
-
-// The hint under an Operator journey search box, from the fields it searches:
-// "The exact ID, or all or part of accreditation number, ... or organisation
-// name". Every such type searches its ID and at least two other fields.
-function searchHint(fields) {
-  const parts = fields
-    .filter(({ value }) => value !== 'id')
-    .map(({ hint }) => hint)
-  const last = parts.pop()
-  return `The exact ID, or all or part of ${parts.join(', ')} or ${last}`
-}
 
 const NATIONS = ['England', 'NorthernIreland', 'Scotland', 'Wales'].map(
   (value) => option(value, nationName(value))
@@ -118,7 +97,6 @@ const offeredYears = () => ({
 })
 
 // A type's status filter, which offers that type's own statuses.
-const STATUS = { name: 'status', heading: 'Status' }
 
 const yearFilter = (heading) => ({
   name: 'year',
@@ -232,7 +210,7 @@ const LEGACY = {
         text:
           mostSpecificReference(application) ||
           application.applicationId ||
-          'None',
+          NONE,
         href: legacyRecordHref(application),
         classes: 'app-results__ref-cell'
       },
@@ -244,43 +222,24 @@ const LEGACY = {
         hint: application.orgId || 'No number'
       },
       {
-        text: application.registrationReference || 'None',
+        text: application.registrationReference || NONE,
         classes: 'app-results__reference'
       },
       {
-        text: application.materialType || 'None',
+        text: application.materialType || NONE,
         hint: [applicationType(application), nationName(application.nation)]
           .filter(Boolean)
           .join(' · ')
       },
-      { text: application.year || 'None' },
+      { text: application.year || NONE },
       {
-        text: updated?.date ?? 'None',
+        text: updated?.date ?? NONE,
         hint: updated?.time,
         classes: 'app-results__updated'
       }
     ]
   },
   itemSchema: Joi.object()
-}
-
-/**
- * A row's Status cell: the status's own words and colour, or, for one the
- * record type doesn't know, the value as stored in grey, as Legacy's
- * statusTag does, logged at Error with the record type and ID so it is
- * noticed. The search carries on (Tom's decision, RA-753: "Show as stored +
- * log").
- */
-export function statusCell(type, item, logger) {
-  const known = type.statuses.find(({ value }) => value === item.status)
-  if (known) {
-    return { tag: { text: known.text, classes: known.classes } }
-  }
-  logger.error(
-    { record: { type: type.value, id: item.id }, status: item.status },
-    `epr-register-enrol-backend GET ${type.path} returned a status this page does not know`
-  )
-  return { tag: { text: item.status, classes: TAG_COLOURS.grey } }
 }
 
 // What the backend always sends with an Operator journey item, and the
@@ -314,10 +273,6 @@ function itemSchema({ statuses, reference }) {
 
 const fieldOf = (item, field) =>
   field.split('.').reduce((value, key) => value[key], item)
-
-// A value as held: null for null, or for a string that is blank.
-export const held = (value) =>
-  typeof value === 'string' && value.trim() === '' ? null : value
 
 // An Operator journey type, from what makes it different. One results row
 // (AC09, AC10) is its reference, or its ID when it has none yet (as the
@@ -529,7 +484,8 @@ export const RECORD_TYPES = [
           'Overseas site countries are unavailable right now, so Country offers only the countries in the search.'
       }
     ]
-  })
+  }),
+  PAYMENTS
 ]
 
 /**

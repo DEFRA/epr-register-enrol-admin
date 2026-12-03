@@ -115,8 +115,9 @@ item is open. `regulator-view.njk`'s header lists all of it.
 
 Each file's header names its management-fe source and lists every change the
 Admin UI makes to it, besides import paths. Comments copied from
-management-fe describe management-fe: a file, layer or beads id named in one
-is management-fe's unless the comment says otherwise.
+management-fe describe management-fe: a file or layer named in one is
+management-fe's unless the comment says otherwise. Issue-tracker ids are
+left out of the copy.
 
 To bring the copy up to date with management-fe:
 

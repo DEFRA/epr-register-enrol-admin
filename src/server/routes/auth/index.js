@@ -2,12 +2,14 @@ import Joi from 'joi'
 import * as client from 'openid-client'
 
 import { config } from '#/config/config.js'
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { publicRoute } from '#/server/plugins/auth.js'
 import { auditAccess } from '#/server/common/helpers/audit.js'
 import { safeReturnTo } from '#/server/common/helpers/is-safe-redirect.js'
 import {
   callbackUrl,
   getOidcConfig,
+  SIGNED_OUT_PATH,
   signedOutUrl,
   signInScope
 } from '#/server/common/helpers/auth/oidc.js'
@@ -65,7 +67,7 @@ const startSignIn = {
       return signInPage(h, {
         returnTo,
         error: 'Signing in is unavailable right now. Try again later.'
-      }).code(503)
+      }).code(statusCodes.serviceUnavailable)
     }
 
     const codeVerifier = client.randomPKCECodeVerifier()
@@ -126,7 +128,7 @@ const callback = {
       return signInPage(h, {
         returnTo: pending?.returnTo,
         error: 'We could not sign you in. Try again.'
-      }).code(401)
+      }).code(statusCodes.unauthorized)
     }
 
     startUserSession(request, session)
@@ -150,7 +152,7 @@ const signOut = {
     const session = getUserSession(request)
     request.yar.reset()
     if (!session) {
-      return h.redirect('/auth/signed-out')
+      return h.redirect(SIGNED_OUT_PATH)
     }
 
     auditAccess('sign-out', session.user)
@@ -168,14 +170,14 @@ const signOut = {
         { error: { code: error.message } },
         `Sign-out at ${config.get('auth.provider')} failed: ${error.message}`
       )
-      return h.redirect('/auth/signed-out')
+      return h.redirect(SIGNED_OUT_PATH)
     }
   }
 }
 
 const signedOut = {
   method: 'GET',
-  path: '/auth/signed-out',
+  path: SIGNED_OUT_PATH,
   options: { auth: false },
   handler(_request, h) {
     return h.view('auth/signed-out', { pageTitle: 'You have signed out' })

@@ -16,8 +16,9 @@ import { ukDateTime } from './uk-date-time.js'
 /**
  * The records the search page (/search) finds, one entry per record type:
  * the Legacy accreditation applications (RA-740), the Operator journey
- * collections (RA-753) and the payments (RA-600), each read from epr-register-enrol-backend's admin API
- * (its docs/openapi/admin-api.yaml). Each entry is everything the page knows
+ * collections (RA-753) and the payments (RA-600), each read from
+ * epr-register-enrol-backend's admin API (its docs/openapi/admin-api.yaml).
+ * Each entry is everything the page knows
  * about its type: its backend path, its wording, the fields its search box
  * searches, its filters, how a stored item is checked and how it is shown.
  * Another type is another entry.
@@ -415,6 +416,19 @@ const OFFLINE_CHANNELS = { BankTransfer: 'Bank transfer' }
 const offlineChannel = (channel) =>
   channel ? (OFFLINE_CHANNELS[channel] ?? channel) : NOT_HELD
 
+// The submission reference, and a warning when Case Management refused the
+// card payment for any of the applications: its work item is still unpaid
+// there and someone must mark it paid by hand.
+const applicationsHint = (item) =>
+  [
+    item.submissionReference,
+    item.applications.some((a) => a.caseManagementRejectedAt)
+      ? 'Not recorded in Case Management'
+      : null
+  ]
+    .filter(Boolean)
+    .join(' · ') || undefined
+
 // The payments record type's value, as /search?type= and the navigation have it.
 export const PAYMENTS_TYPE = 'payments'
 
@@ -506,7 +520,7 @@ const PAYMENTS = {
               (a) => held(a.applicationReference) ?? held(a.label) ?? NOT_HELD
             )
             .join(', ') || NOT_HELD,
-        hint: item.submissionReference ?? undefined
+        hint: applicationsHint(item)
       },
       { text: item.organisationId },
       {
@@ -533,7 +547,8 @@ const PAYMENTS = {
       .items(
         Joi.object({
           applicationReference: Joi.string().allow(null, ''),
-          label: Joi.string().allow(null, '')
+          label: Joi.string().allow(null, ''),
+          caseManagementRejectedAt: Joi.string().isoDate().allow(null)
         }).unknown(true)
       )
       .required()

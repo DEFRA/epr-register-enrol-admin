@@ -236,6 +236,37 @@ describe('Searching payments', () => {
     expect(rows[2][3]).toBe('Not held SUB-2026-0131')
   })
 
+  test('a card payment Case Management refused says it is not recorded there', async () => {
+    const [ghent, vienna] = payment().applications
+    useFakeOperatorJourney(API, () =>
+      resultsPage([
+        payment({
+          applications: [
+            { ...ghent, caseManagementRejectedAt: '2026-12-01T12:15:06Z' },
+            { ...vienna, caseManagementRejectedAt: null }
+          ]
+        }),
+        payment({
+          paymentId: 'refused-no-ref',
+          submissionReference: null,
+          applications: [
+            { ...ghent, caseManagementRejectedAt: '2026-12-01T12:15:06Z' }
+          ]
+        })
+      ])
+    )
+
+    const { $ } = await get('/search?type=payments')
+
+    const rows = tableRows($)
+    expect(rows[0][3]).toBe(
+      'IYC-ORS-2026-00262, IYC-ORS-2026-00263 SUB-2026-0131 · Not recorded in Case Management'
+    )
+    expect(rows[1][3]).toBe(
+      'IYC-ORS-2026-00262 Not recorded in Case Management'
+    )
+  })
+
   test('an offline channel the page does not know is shown as stored', async () => {
     useFakeOperatorJourney(API, () =>
       resultsPage([payment({ method: 'Offline', offlineChannel: 'Cheque' })])

@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # SonarCloud needs the history to tell new code from old
 
       - name: Test code and Create Test Coverage Reports
         uses: actions/setup-node@v7
@@ -38,14 +40,16 @@ jobs:
           npm run build:frontend
           npm test
 
+      # Before Build and Publish: a red quality gate fails this step
+      # (sonar.qualitygate.wait in sonar-project.properties), so nothing is
+      # published.
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.EPR_SONAR_TOKEN }}
+
       - name: Build and Publish
         uses: DEFRA/cdp-build-action/build@main
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SONAR_TOKEN: ${{ secrets.EPR_SONAR_TOKEN }}

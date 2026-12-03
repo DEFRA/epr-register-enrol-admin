@@ -15,8 +15,8 @@ import { ukDateTime } from './uk-date-time.js'
 
 /**
  * The records the search page (/search) finds, one entry per record type:
- * the Legacy accreditation applications (RA-740) and the Operator journey
- * collections (RA-753), each read from epr-register-enrol-backend's admin API
+ * the Legacy accreditation applications (RA-740), the Operator journey
+ * collections (RA-753) and the payments (RA-600), each read from epr-register-enrol-backend's admin API
  * (its docs/openapi/admin-api.yaml). Each entry is everything the page knows
  * about its type: its backend path, its wording, the fields its search box
  * searches, its filters, how a stored item is checked and how it is shown.
@@ -37,8 +37,8 @@ import { ukDateTime } from './uk-date-time.js'
 const operatorJourneyRecordHref = (type, item) =>
   `/operator-journey/${type.value}/${encodeURIComponent(item.id)}`
 
-// Shown for an organisation name or number the backend holds none of: ReEx
-// can leave either unset, and the backend's contract has them null then.
+// Shown for a value the backend holds none of: an organisation name or number
+// ReEx left unset, or a payment's offline channel or its applications.
 const NOT_HELD = 'Not held'
 
 const option = (value, text = value) => ({ value, text })
@@ -408,6 +408,13 @@ const pounds = (pence) =>
     pence / 100
   )
 
+// How an offline payment was made, in words, for each channel the backend
+// stores. A channel not listed here is shown as stored.
+const OFFLINE_CHANNELS = { BankTransfer: 'Bank transfer' }
+
+const offlineChannel = (channel) =>
+  channel ? (OFFLINE_CHANNELS[channel] ?? channel) : NOT_HELD
+
 // The payments record type's value, as /search?type= and the navigation have it.
 export const PAYMENTS_TYPE = 'payments'
 
@@ -480,7 +487,7 @@ const PAYMENTS = {
     const method =
       item.method === 'GovUkPay'
         ? `GOV.UK Pay · attempt ${item.attempt}`
-        : `Offline · ${item.offlineChannel ?? NOT_HELD}`
+        : `Offline · ${offlineChannel(item.offlineChannel)}`
     return [
       {
         text: held(item.paymentReference) ?? item.paymentId,

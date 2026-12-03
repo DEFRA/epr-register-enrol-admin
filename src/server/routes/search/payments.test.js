@@ -163,7 +163,7 @@ describe('Searching payments', () => {
       '1 Dec 2026 12:14'
     ])
     expect(rows[1].slice(0, 3)).toEqual([
-      'PR/PK/EXP/50019 Offline · BankTransfer',
+      'PR/PK/EXP/50019 Offline · Bank transfer',
       'Received',
       '£328.00 EA'
     ])
@@ -234,6 +234,16 @@ describe('Searching payments', () => {
     ])
     expect(rows[1][3]).toBe('Not held SUB-2026-0131')
     expect(rows[2][3]).toBe('Not held SUB-2026-0131')
+  })
+
+  test('an offline channel the page does not know is shown as stored', async () => {
+    useFakeOperatorJourney(API, () =>
+      resultsPage([payment({ method: 'Offline', offlineChannel: 'Cheque' })])
+    )
+
+    const { $ } = await get('/search?type=payments')
+
+    expect(tableRows($)[0][0]).toBe('PR/PK/EXP/50025 Offline · Cheque')
   })
 
   test('a status the page does not know is shown as stored and logged', async () => {

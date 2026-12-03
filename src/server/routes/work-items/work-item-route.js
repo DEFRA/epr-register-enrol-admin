@@ -11,6 +11,7 @@ import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { APPLICATION_SUMMARY_TAB_KEY } from './regulator-view/case-header.js'
 import { regulatorView } from './regulator-view/regulator-view.js'
+import { withoutRepeatedAddressParts } from './regulator-view/repeated-address-parts.js'
 import { getWorkItemType } from './regulator-view/work-item-types.js'
 import {
   RE_ACCREDITATION,
@@ -154,14 +155,17 @@ const documentLines = (workItem, id, applicationHref) =>
   })
 
 // The Regulator view of a type the Admin UI knows; a type it doesn't know has
-// only a notice (coreDetails logs the type at error).
-function regulatorFor(type, { workItem, stateNames, priorYear, tab }, logger) {
+// only a notice (coreDetails logs the type at error). `visible` is the work
+// item as stored, less any hidden notes, unmasked: the site address parts that
+// only repeat another part are found on the stored values, as masked ones can
+// collide, and dropped before masking.
+function regulatorFor(type, { visible, stateNames, priorYear, tab }, logger) {
   if (!type) {
     return { typeUnsupported: true }
   }
   return regulatorViewOrFailure(
     {
-      workItem,
+      workItem: maskPersonalData(withoutRepeatedAddressParts(visible)),
       stateNames,
       priorYear: priorYear.priorYear && maskPersonalData(priorYear.priorYear),
       tab
@@ -187,7 +191,8 @@ async function shownWorkItem(request, h, { stored, states, audit }) {
   // audited. Masked here, before anything reaches the view (AGENTS.md,
   // AC10), the notes too when shown.
   const showNotes = request.query.notes === 'show'
-  const workItem = maskPersonalData(showNotes ? stored : hideNotes(stored))
+  const visible = showNotes ? stored : hideNotes(stored)
+  const workItem = maskPersonalData(visible)
   // A type the Admin UI doesn't know has no Regulator view, only a notice
   // (coreDetails logs the type at error), so it has no tabs to check.
   const type = getWorkItemType(workItem.typeId)
@@ -224,7 +229,7 @@ async function shownWorkItem(request, h, { stored, states, audit }) {
       },
       regulator: regulatorFor(
         type,
-        { workItem, stateNames, priorYear, tab },
+        { visible, stateNames, priorYear, tab },
         logger
       )
     },

@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest'
 
 import { realOperatorSubmissionPayload } from '#/test-helpers/real-operator-submission-payload.js'
 import { buildCaseHeader } from './case-header.js'
+import { withoutRepeatedAddressParts } from './repeated-address-parts.js'
 import {
   buildApplicationSummary,
   buildAuthorityToIssueContacts,
@@ -145,15 +146,6 @@ describe('#buildSiteAddressLines (RA-245)', () => {
         }
       })
     ).toEqual(['1 Details Lane, Leeds', 'LS1 1AB'])
-  })
-
-  test('does not repeat a postcode already inside a legacy flat string', () => {
-    expect(
-      buildSiteAddressLines({
-        siteAddress: '1 Main St, Leeds, LS1 1AB',
-        siteAddressPostcode: 'LS1 1AB'
-      })
-    ).toEqual(['1 Main St, Leeds, LS1 1AB'])
   })
 
   test('keeps a flat postcode that is not part of the address string', () => {
@@ -598,7 +590,10 @@ describe('real operator submission payload contract', () => {
   }
 
   test('every AC02 row resolves a real value from the adapter payload', () => {
-    const { rows } = buildApplicationSummary({ workItem })
+    // As the route builds it: the postcode the flat address holds is dropped.
+    const { rows } = buildApplicationSummary({
+      workItem: withoutRepeatedAddressParts(workItem)
+    })
 
     expect(row(rows, 'site-address').values).toEqual([
       '123 High Street, London, SW1A 1AA'
@@ -876,7 +871,9 @@ describe('#buildOverseasSite (RA-292 AC01 + AC04)', () => {
       country: 'Spain'
     })
     expect(site.details.map((detail) => detail.key)).toEqual(['ors-id'])
-    expect(site.addressLines).toEqual(['Calle Uno, Bilbao', 'Spain'])
+    // The town the flat address repeats is dropped before the view is built
+    // (repeated-address-parts.test.js), not here.
+    expect(site.addressLines).toEqual(['Calle Uno, Bilbao', 'Bilbao', 'Spain'])
     expect(site.summaryAddress).toBe('Calle Uno, Bilbao, Spain')
     expect(site.isNew).toBe(false)
     expect(site.interimSites).toEqual([])
@@ -913,53 +910,23 @@ describe('#buildOverseasSite (RA-292 AC01 + AC04)', () => {
 
     // The case that makes "structured wins if non-empty" wrong. Without
     // addressLine1 the structured fields are just a town, so leading with
-    // them would drop the street from the regulator's view of the site.
-    test('leads with the flat string when addressLine1 is missing', () => {
-      const site = buildOverseasSite({
-        siteAddress: 'Calle Uno, Bilbao',
-        townOrCity: 'Bilbao'
-      })
-      expect(site.addressLines).toEqual(['Calle Uno, Bilbao'])
-    })
-
-    test('appends a structured part the flat string does not already contain', () => {
+    // them would drop the street from the regulator's view of the site. A
+    // part the flat string repeats is dropped before the view is built
+    // (repeated-address-parts.test.js).
+    test('leads with the flat string, the structured parts after, when addressLine1 is missing', () => {
       const site = buildOverseasSite({
         siteAddress: 'Calle Uno',
-        townOrCity: 'Bilbao'
-      })
-      expect(site.addressLines).toEqual(['Calle Uno', 'Bilbao'])
-    })
-
-    // A substring test would drop "York" as already present in "New York
-    // Road" and lose the town entirely. Segment-exact comparison keeps it.
-    test('keeps a structured part that is merely a substring of the flat one', () => {
-      const site = buildOverseasSite({
-        siteAddress: '14 New York Road',
-        townOrCity: 'York'
-      })
-      expect(site.addressLines).toEqual(['14 New York Road', 'York'])
-    })
-
-    test('matches a repeated segment regardless of case and padding', () => {
-      const site = buildOverseasSite({
-        siteAddress: 'Calle Uno,  BILBAO ',
-        townOrCity: 'Bilbao'
-      })
-      expect(site.addressLines).toEqual(['Calle Uno,  BILBAO'])
-    })
-
-    // The country is appended through the SAME segment-wise de-duplication as
-    // everything else. A legacy flat `siteAddress` routinely already ends with
-    // the country, and "…, Netherlands, Netherlands" is exactly the kind of
-    // duplication nobody notices in review.
-    test('does not repeat a country the flat address already ends with', () => {
-      const site = buildOverseasSite({
-        siteAddress: '1 Havenstraat, Rotterdam, Netherlands',
-        country: 'Netherlands'
+        addressLine2: 'Nave 3',
+        townOrCity: 'Bilbao',
+        country: 'Spain'
       })
       expect(site.addressLines).toEqual([
-        '1 Havenstraat, Rotterdam, Netherlands'
+        'Calle Uno',
+        'Nave 3',
+        'Bilbao',
+        'Spain'
       ])
+      expect(site.summaryAddress).toBe('Calle Uno, Spain')
     })
 
     test('appends the country when the address does not already carry it', () => {

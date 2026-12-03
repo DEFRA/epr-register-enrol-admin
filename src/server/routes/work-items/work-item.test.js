@@ -700,6 +700,31 @@ describe('Viewing a case management work item', () => {
       expect(document).toContain('  "slaState": "OnTrack",\n')
     })
 
+    test('masks a payload field called name, tradingName or changedBy (RA-754: the shared masker now treats them as names)', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              {},
+              {
+                partner: {
+                  name: 'Pat Lee',
+                  tradingName: 'Lee Glass',
+                  changedBy: 'Sam Support'
+                }
+              }
+            )
+          )
+      })
+
+      const { response, $ } = await get(PAGE)
+
+      expect(documentText($)).toContain('"name": "P** L**"')
+      for (const value of ['Pat Lee', 'Lee Glass', 'Sam Support']) {
+        expect(response.payload).not.toContain(value)
+      }
+    })
+
     test('shows an extended JSON value as the object management-be sent, not as a Mongo shell value', async () => {
       useFakeWorkItem({
         workItem: () =>
@@ -781,7 +806,7 @@ describe('Viewing a case management work item', () => {
         const { $ } = await get(PAGE)
 
         expect(text($, '[data-testid="document-intro"]')).toBe(
-          'The work item document. Notes are hidden whole until a logged Show. People’s names and email addresses are masked.'
+          'The work item document. Notes are hidden whole until a logged Show. Personal data, such as names, email addresses, phone numbers and addresses, is masked.'
         )
       })
 
@@ -963,13 +988,13 @@ describe('Viewing a case management work item', () => {
       ])
     })
 
-    test('shows the Application summary as Case management does, without download links', async () => {
+    test('shows the Application summary as Case management does, without download links, the site address masked (RA-754 AC11)', async () => {
       useFakeWorkItem()
 
       const { $ } = await get(PAGE)
 
       expect(summaryRows($, 'application-details')).toEqual([
-        ['Location', '1 Mill Lane, Halifax HX1 1AA'],
+        ['Location', '1 M*** L***, H****** H** 1**'],
         ['Material', 'Plastic'],
         ['PRN tonnage', 'Up to 5,000 tonnes'],
         ['PRN authorisers', 'P** A*********'],
@@ -1160,7 +1185,32 @@ describe('Viewing a case management work item', () => {
       )
     })
 
-    test('shows Additional information as Case management does, with the contact and registered name masked', async () => {
+    // Masked, "HG1 4AB" and "HG2 4XY" are both "H** 4**": the postcode is
+    // compared with the address on the stored values, so it still shows.
+    test('shows a site postcode the address does not hold, however alike they mask (review round 3)', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              {},
+              {
+                siteAddress: '1 Mill Lane, Harrogate HG1 4AB',
+                siteAddressPostcode: 'HG2 4XY'
+              }
+            )
+          )
+      })
+
+      const { $ } = await get(`${PAGE}?tab=additional-information`)
+
+      expect(summaryRows($, 'additional-information')).toContainEqual([
+        'Location',
+        '1 M*** L***, H******** H** 4**, H** 4**'
+      ])
+      expect($('main').text()).not.toMatch(/Mill|Harrogate|HG[12]/)
+    })
+
+    test('shows Additional information as Case management does, with the registered name, contact and address masked (RA-754 AC11)', async () => {
       useFakeWorkItem()
 
       const { $ } = await get(`${PAGE}?tab=additional-information`)
@@ -1168,15 +1218,85 @@ describe('Viewing a case management work item', () => {
       expect(summaryRows($, 'additional-information')).toEqual([
         ['Registered name', 'C***** V***** R******** L**'],
         ['Companies house number', '01234567'],
-        ['Location', '1 Mill Lane, Halifax, HX1 1AA'],
+        ['Location', '1 M*** L***, H******, H** 1**'],
         ['Permit numbers', 'EPR/AB1234CD'],
         ["Last year's accreditation number", 'None'],
         ['Contact full name', 'S** C******'],
         ['Contact email', 's***@e******.com'],
-        ['Contact phone number', '01632 960000'],
-        ['Contact job title', 'Operations manager']
+        ['Contact phone number', '0**** 9*****'],
+        ['Contact job title', 'O********* m******']
       ])
     })
+
+    // A site's flat address is de-duplicated against its structured parts on
+    // the stored values, before masking, so each part shows once, masked, the
+    // country last, and two different parts that mask alike both show.
+    test.each([
+      [
+        'a flat address repeating the town: the town once',
+        { siteAddress: '1 Main St, Rotterdam', townOrCity: 'Rotterdam' },
+        '1 M*** S*, R********, Netherlands'
+      ],
+      [
+        'a flat address and structured parts it does not hold: each part once',
+        {
+          siteAddress: '1 Main St, Rotterdam',
+          addressLine2: 'Unit 2',
+          townOrCity: 'Rotterdam'
+        },
+        '1 M*** S*, R********, U*** 2, Netherlands'
+      ],
+      [
+        'a whole structured address beside a flat one: the structured parts',
+        {
+          siteAddress: '1 Main St, Rotterdam',
+          addressLine1: '1 Main St',
+          addressLine2: 'Unit 2',
+          townOrCity: 'Rotterdam'
+        },
+        '1 M*** S*, U*** 2, R********, Netherlands'
+      ],
+      [
+        'a flat address and a different structured part that masks alike: both (review round 3)',
+        { siteAddress: 'Dock 12, Rotterdam', addressLine2: 'Dock 15' },
+        'D*** 1*, R********, D*** 1*, Netherlands'
+      ]
+    ])(
+      "shows an overseas site's address masked, the country last, from %s (RA-754 AC11)",
+      async (_case, address, shown) => {
+        useFakeWorkItem({
+          workItem: () =>
+            HttpResponse.json(
+              workItemResponse(
+                {},
+                {
+                  wasteProcessingType: 'Exporter',
+                  overseasSites: {
+                    sites: [
+                      {
+                        siteName: 'Dock site',
+                        selected: true,
+                        country: 'Netherlands',
+                        ...address
+                      }
+                    ]
+                  }
+                }
+              )
+            )
+        })
+
+        const { $ } = await get(PAGE)
+
+        expect(text($, '[data-testid="overseas-site-address"]')).toBe(shown)
+        expect($('[data-testid="regulator-view"]').text()).not.toMatch(
+          /Main|Rotterdam|Unit 2|Dock 1/
+        )
+        expect($('[data-testid="document"]').text()).not.toMatch(
+          /Main|Rotterdam|Unit 2|Dock 1/
+        )
+      }
+    )
 
     test('shows the issued accreditation and the pending-contact banner once approved', async () => {
       useFakeWorkItem({
@@ -1376,7 +1496,7 @@ describe('Viewing a case management work item', () => {
       await get(`${PAGE}?tab=additional-information`)
 
       expect(text($, '[data-testid="app-detail-value-site-address"]')).toBe(
-        '1 Mill Lane, Halifax HX1 1AA'
+        '1 M*** L***, H****** H** 1**'
       )
       expect(warnLogs()).toEqual(
         Array(2).fill(
@@ -1417,7 +1537,7 @@ describe('Viewing a case management work item', () => {
       const { $ } = await get(PAGE)
 
       expect(text($, '[data-testid="regulator-view-intro"]')).toBe(
-        'What a caseworker sees for this work item in case management, built the same way: the same layout, wording and formatting, from the same document. People’s names and email addresses are masked. Nothing here can be changed.'
+        'What a caseworker sees for this work item in case management, built the same way: the same layout, wording and formatting, from the same document. Personal data, such as names, email addresses, phone numbers and addresses, is masked. Nothing here can be changed.'
       )
       expect(
         regulator($).find('[data-testid="mfe-header"] img').attr('alt')

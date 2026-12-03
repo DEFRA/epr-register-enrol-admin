@@ -111,14 +111,16 @@ function withoutRepeatedSiteParts(site) {
   if (toDisplayLines(site.addressLine1).length > 0 || flat.length === 0) {
     return site
   }
-  const flatSegments = flat
-    .flatMap((line) => line.split(','))
-    .map((segment) => segment.trim().toLowerCase())
+  const flatSegments = new Set(
+    flat
+      .flatMap((line) => line.split(','))
+      .map((segment) => segment.trim().toLowerCase())
+  )
   const repeatsFlat = (value) => {
     const lines = toDisplayLines(value)
     return (
       lines.length > 0 &&
-      lines.every((line) => flatSegments.includes(line.toLowerCase()))
+      lines.every((line) => flatSegments.has(line.toLowerCase()))
     )
   }
   return without(

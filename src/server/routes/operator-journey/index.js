@@ -151,14 +151,16 @@ async function coreDetails(record, logger) {
   ]
 }
 
-const versionRow = (type, recordId, v) => ({
+// A row of the Versions tab, from the masked version and, by name, the one
+// field the tab shows as stored: who made the change.
+const versionRow = (type, recordId, v, changedBy) => ({
   version: v.version,
   isCurrent: v.isCurrent,
   validFrom: ukDateTimeText(v.validFrom),
   // The current version's validTo is the backend's end-of-time sentinel.
   validTo: v.isCurrent ? undefined : ukDateTimeText(v.validTo),
   reason: v.lastChange.reason,
-  changedBy: v.lastChange.changedBy,
+  changedBy,
   href: `${operatorJourneyRecordHref(type, recordId, v.isCurrent ? undefined : v.version)}#document`
 })
 
@@ -220,7 +222,7 @@ async function readVersioned({ type, page, recordId, wanted }, logger) {
 }
 
 // The page for a record that was read: masked here, before anything reaches
-// the view (AGENTS.md).
+// the view (AGENTS.md), but for the one exception below.
 async function recordPage({ type, page, recordId, record }, logger) {
   const documents = record.documents.map((document) =>
     maskPersonalData(document)
@@ -248,7 +250,21 @@ async function recordPage({ type, page, recordId, record }, logger) {
       documentTab: shownVersion.isCurrent
         ? 'Current version'
         : `Version ${shownVersion.version}`,
-      versions: versions.map((v) => versionRow(type, recordId, v))
+      // AC08 over AC11 for changedBy on the Versions tab: PO decision (Adam
+      // Slack, 2026-12-03). Support staff need to see who made each change,
+      // so its Changed by column shows the stored lastChange.changedBy (a
+      // name, an id or a job label; null is "Not recorded"). Only that field,
+      // and only here: every other value comes from the masked list, and
+      // changedBy stays masked in every document, on every other page and in
+      // the masker itself. maskPersonalData keeps the list's order.
+      versions: versions.map((v, i) =>
+        versionRow(
+          type,
+          recordId,
+          v,
+          versionList.versions[i].lastChange.changedBy
+        )
+      )
     })
   }
 }

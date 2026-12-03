@@ -342,12 +342,20 @@ cleared for display.
   session and shown unmasked in the header and on the access-denied page
   (RA-738, AC06 and AC08), because they tell users which account they are
   using and need no protection from the person they belong to.
+- **Exception: who changed each version, on the Operator journey Record
+  page's Versions tab.** Its "Changed by" column shows each version's
+  `lastChange.changedBy` as stored (RA-754: AC08 over AC11, PO decision, Adam
+  Slack, 2026-12-03), because support staff need to know who made a change.
+  The route takes that one field, by name, from the stored versions list;
+  everything else on the page is masked, and `changedBy` stays masked in every
+  document and on every other page.
 - All masking goes through one shared helper, used by views and by anything
   that logs or audits a value, so the rules live in one place and are tested
   there.
 - Showing a personal field unmasked is a deliberate, reviewed change: name the
   field and the reason in the PR. The question of masking stays open on epic
-  RA-639; until it is settled, masking applies everywhere, prod and non-prod.
+  RA-639; until it is settled, masking applies everywhere, prod and non-prod,
+  but for the exceptions above.
 
 ## Quality gates
 

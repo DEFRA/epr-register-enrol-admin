@@ -302,7 +302,8 @@ const versionsSchema = Joi.object({
  * must name the record asked for, list exactly `totalVersions` versions with
  * distinct numbers, and mark exactly one as current; anything else is a
  * response this service can't show, not a list to tidy up. Each version's
- * `lastChange.changedBy` is personal data: mask it before showing it.
+ * `lastChange.changedBy` is personal data: mask it before showing it (the
+ * Record page's Versions tab alone shows it as stored, RA-754 AC08).
  *
  * @param {{ path: string }} recordType a versioned record type
  * @param {string} entityId the record's `id` in a search row

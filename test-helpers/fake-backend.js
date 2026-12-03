@@ -198,6 +198,12 @@ export function useFakeOperatorJourney(path, respond) {
 }
 
 /**
+ * A Case Management user's id, as a version's `lastChange.changedBy` can hold
+ * one instead of a name (admin-api.yaml, `OperatorJourneyChange`).
+ */
+export const CHANGED_BY_USER_ID = 'b7d2e9f0-4c1a-4e8b-9f3d-2a6c8e1b5d47'
+
+/**
  * One item of GET /admin/operator-journey/{type}/{entityId}/versions (RA-754
  * contract): a version's summary. `validTo` is the backend's end-of-time
  * sentinel while the version is current.
@@ -242,7 +248,7 @@ export function accreditationVersions() {
       validFrom: '2026-10-20T09:00:00.000Z',
       validTo: '2026-11-01T10:00:00.000Z',
       isCurrent: false,
-      lastChange: lastChange('Reinstated', 'Pat Lee')
+      lastChange: lastChange('Reinstated', CHANGED_BY_USER_ID)
     }),
     versionItem({
       id: '6650f1c2a1b2c3d4e5f60a02',

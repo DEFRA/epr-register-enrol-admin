@@ -7,10 +7,15 @@
  * `x-personal-data` (docs/openapi/admin-api.yaml in
  * epr-register-enrol-backend; line numbers below are at its RA-754 head,
  * ed09cf8), on every page (RA-754 AC11, Tom's decision), and the names and
- * email addresses RA-750 and RA-752 AC10 already masked. A personal field's
- * value is masked whole: a string, or every string under an object or array,
- * keeping the keys and shape so support staff can see what is held. An email
- * address is masked wherever it is.
+ * email addresses RA-750 and RA-752 AC10 already masked. One display
+ * exception is made outside this helper, by name: the Operator journey Record
+ * page's Versions tab shows each version's `changedBy` as stored (RA-754
+ * AC08, PO decision; routes/operator-journey/index.js). It is masked here as
+ * everywhere else.
+ *
+ * A personal field's value is masked whole: a string, or every string under
+ * an object or array, keeping the keys and shape so support staff can see
+ * what is held. An email address is masked wherever it is.
  *
  * Numbers and booleans under a personal field are left as stored: the
  * contract types every personal value as text (StoredContactPerson and
@@ -77,7 +82,7 @@ const PERSONAL_FIELDS = new Set(
     // (NewRegistrationDetails.Sections), which is personal whole.
     'name',
     'tradingName', // :1562
-    'changedBy', // :1321, a version's lastChange
+    'changedBy', // :1321, a version's lastChange (the Versions tab exception above)
     'submittedBy', // :1497 (Operator journey application), :1709 (Legacy)
     'signatories', // :1466
     'samplingPlanFiles', // :1475

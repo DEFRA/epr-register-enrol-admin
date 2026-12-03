@@ -22,6 +22,7 @@ import {
   userWithoutRole
 } from '#/test-helpers/fake-entra.js'
 import {
+  CHANGED_BY_USER_ID,
   accreditationVersions,
   resultsPage,
   storedAccreditationVersion,
@@ -577,7 +578,7 @@ describe('Viewing an Operator journey record', () => {
       expect(document).toContain('"status": "Approved"')
     })
 
-    test('the Versions tab lists every version, newest first, with the current one marked (AC08)', async () => {
+    test('the Versions tab lists every version, newest first, with the current one marked and who changed it as stored (AC08)', async () => {
       serve()
 
       const { $ } = await get(PAGE)
@@ -607,7 +608,7 @@ describe('Viewing an Operator journey record', () => {
           '1 Nov 2026, 10:00',
           'Not ended',
           'TonnageBandChanged',
-          'S** S******',
+          'Sam Support',
           'View version 4'
         ],
         [
@@ -615,7 +616,7 @@ describe('Viewing an Operator journey record', () => {
           '20 Oct 2026, 10:00',
           '1 Nov 2026, 10:00',
           'Reinstated',
-          'P** L**',
+          CHANGED_BY_USER_ID,
           'View version 3'
         ],
         [
@@ -802,25 +803,50 @@ describe('Viewing an Operator journey record', () => {
       'ann@example.org'
     ]
 
+    // Who made each version's change, as the versions list holds it: shown
+    // as stored in the Versions tab's Changed by column, and nowhere else
+    // (AC08 over AC11, PO decision).
+    const changedBy = ['Sam Support', CHANGED_BY_USER_ID]
+
     test.each([
-      ['the Current version tab and the Versions tab', ''],
-      ['an earlier version', '?version=3']
-    ])('is masked in %s (AC11)', async (_where, query) => {
-      serve()
+      [
+        'the Current version tab and the Versions tab',
+        '',
+        '"changedBy": "S** S******"'
+      ],
+      [
+        'an earlier version',
+        '?version=3',
+        `"changedBy": "b${'*'.repeat(CHANGED_BY_USER_ID.length - 1)}"`
+      ]
+    ])(
+      'is masked in %s, but for who changed each version in the Versions tab (AC08, AC11)',
+      async (_where, query, maskedChangedBy) => {
+        serve()
 
-      const { response, $ } = await get(`${PAGE}${query}`)
+        const { response, $ } = await get(`${PAGE}${query}`)
 
-      for (const value of personal) {
-        expect(response.payload).not.toContain(value)
+        for (const value of personal.filter((v) => !changedBy.includes(v))) {
+          expect(response.payload).not.toContain(value)
+        }
+        expect(
+          $('[data-testid="version-row"] td:nth-child(5)')
+            .map((_i, td) => $(td).text().trim())
+            .get()
+        ).toEqual([...changedBy, 'Not recorded', 'Not recorded'])
+        for (const value of changedBy) {
+          // Once: its Changed by cell.
+          expect(response.payload.split(value)).toHaveLength(2)
+        }
+        const document = text($, '[data-testid="document"]')
+        expect(document).toContain('"fullName": "M*** C*****"')
+        expect(document).toContain('"email": "m***@e******.com"')
+        expect(document).toContain(maskedChangedBy)
+        expect(text($, '[data-testid="core-details"]')).not.toMatch(
+          /Sam Support|b7d2e9f0/
+        )
       }
-      const document = text($, '[data-testid="document"]')
-      expect(document).toContain('"fullName": "M*** C*****"')
-      expect(document).toContain('"email": "m***@e******.com"')
-      expect(document).toContain('"changedBy": "')
-      expect(text($, '[data-testid="version-row"]:first')).toContain(
-        'S** S******'
-      )
-    })
+    )
 
     test('is masked in an organisation’s name, contacts, users and partners', async () => {
       useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>

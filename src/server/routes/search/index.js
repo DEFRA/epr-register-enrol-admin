@@ -1,4 +1,5 @@
 import { auditSearch } from '#/server/common/helpers/audit.js'
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { searchRecords } from '#/server/common/helpers/backend-api/backend-api.js'
 import { PAGE_SIZE, resultsSummary } from '#/server/common/helpers/paging.js'
 import {
@@ -112,7 +113,7 @@ export const search = {
                 ...(recordType &&
                   (await offeredValues(recordType, request.logger)))
               })
-                .code(400)
+                .code(statusCodes.badRequest)
                 .takeover()
             }
           }

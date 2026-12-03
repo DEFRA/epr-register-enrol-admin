@@ -130,9 +130,8 @@ export const sessionCookie = (response) =>
  * button, sign in at the provider, follow it back to the callback.
  */
 export async function signIn(server, fakeEntra, user, { returnTo } = {}) {
-  const start = await server.inject({
-    url: `/auth/sign-in/entra${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`
-  })
+  const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''
+  const start = await server.inject({ url: `/auth/sign-in/entra${query}` })
   const authorizeUrl = new URL(start.headers.location)
   const code = fakeEntra.issueCode(user, authorizeUrl.searchParams.get('nonce'))
   const callback = await server.inject({

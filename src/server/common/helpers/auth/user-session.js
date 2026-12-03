@@ -13,7 +13,9 @@ const SESSION_KEY = 'auth'
 
 // Entra ID tokens last an hour. Refreshing a little early means a page
 // never runs on a token about to expire.
-const REFRESH_BEFORE_EXPIRY_MS = 5 * 60 * 1000
+const REFRESH_BEFORE_EXPIRY_MINUTES = 5
+const MS_PER_MINUTE = 60 * 1000
+const REFRESH_BEFORE_EXPIRY_MS = REFRESH_BEFORE_EXPIRY_MINUTES * MS_PER_MINUTE
 
 /**
  * The session kept in Redis for a signed-in user. The user's roles come from

@@ -39,9 +39,9 @@ export function auditSearch(action, user, criteria) {
  * Record a record view in CDP Audit: who viewed which record. Only its
  * identifier is recorded, never its contents.
  *
- * @param {'view-legacy-accreditation-application' | 'view-case-management-work-item'} action which kind of record
+ * @param {'view-legacy-accreditation-application' | 'view-case-management-work-item' | 'view-operator-journey-record'} action which kind of record
  * @param {{ id: string, email: string }} user who viewed it
- * @param {{ reference: string } | { workItemId: string }} record the identifier asked for
+ * @param {{ reference: string } | { workItemId: string } | { recordType: string, id: string, version?: number }} record the identifier asked for (an Operator journey record's type and entity or document id, and the version when one was asked for)
  * @param {'found' | 'not-found' | 'tab-not-found' | 'unavailable'} outcome
  *   tab-not-found: a work item that exists, asked for with a tab it doesn't have
  */

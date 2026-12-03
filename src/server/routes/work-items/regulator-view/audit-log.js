@@ -10,8 +10,14 @@
 //   entry" (ASSIGNEE_MISSING) in its summary and in a "Now assigned to" row
 //   that is always shown, where management-fe says "unknown user" and leaves
 //   the row out; isAssignmentWithoutAssignee lets regulatorView log it;
-// - the beads id in comments is named as management-fe's, as are its core/
-//   and routes/ layers.
+// - comments name no issue-tracker ids; management-fe's core/ and routes/
+//   layers are named as management-fe's;
+// - for SonarCloud (RA-792): summariseAuditEntry and detailRowsForAuditEntry
+//   look up a function for each action, each case's body, in place of a
+//   switch; an "assigned" entry's first two rows are one array, not two
+//   pushes; the previous assignee and the actor are read by
+//   previousAssigneeOf and actorOf; and notificationFailureDetected names
+//   its date comparison (sentAfterFailure) rather than negating it.
 import { formatDateTimeGds } from '#/config/nunjucks/filters/format-date.js'
 // Admin UI: the Admin UI's own nation names, in place of management-fe's
 // core/nations.js; the same names, with the same fallback to the value.
@@ -63,7 +69,7 @@ import {
  * EXCEPT the routing/correction actions in `NO_SNAPSHOT_CONTEXT_ACTIONS`.
  *
  * The "State" row is special: it is per-entry, resolved from each entry's
- * OWN `stateId` (the work-item state as-of that event — management-fe's epr-rr9s) via the
+ * OWN `stateId` (the work-item state as-of that event) via the
  * optional `resolveStateDisplayName(stateId)` callback, NOT from the live
  * work-item state on the snapshot. Passing the live state onto every entry
  * was the historical-state bug this contract fixes.
@@ -235,7 +241,7 @@ const NO_SNAPSHOT_CONTEXT_ACTIONS = new Set([
 
 /**
  * Build the context-block "State" row for a single audit entry from that
- * entry's OWN `stateId` (management-fe's epr-rr9s): the work-item state as-of the event,
+ * entry's OWN `stateId`: the work-item state as-of the event,
  * resolved to a display name via the SAME state-definition machinery the
  * controller uses for the live state. Returns null when the row should be
  * omitted:
@@ -404,7 +410,9 @@ export function notificationFailureDetected(auditLog) {
   return failed.some((failure) => {
     const failureTemplate = failure?.details?.templateKey
     return !sent.some((success) => {
-      if (!(new Date(success.createdAt) > new Date(failure.createdAt))) {
+      const sentAfterFailure =
+        new Date(success.createdAt) > new Date(failure.createdAt)
+      if (!sentAfterFailure) {
         return false
       }
       const successTemplate = success?.details?.templateKey
@@ -443,6 +451,73 @@ const assigneeOf = (details) => details.assigneeName ?? details.assigneeId
 export const isAssignmentWithoutAssignee = (entry) =>
   entry.action === ACTION_ASSIGNED && assigneeOf(entry.details) == null
 
+// Admin UI: each action's summary and detail rows are built by a function of
+// their own, looked up by action, where management-fe switches on the action
+// in summariseAuditEntry and detailRowsForAuditEntry (for SonarCloud,
+// RA-792). Each function's body is the matching case's.
+const previousAssigneeOf = (details) =>
+  details.previousAssigneeName ?? details.previousAssigneeId
+
+const actorOf = (entry) => entry.createdByName ?? entry.createdBy
+
+const reasonOf = (details) => details.reason ?? ''
+
+const errorMessageOf = (details) => details.errorMessage ?? ''
+
+function summariseApplied(details) {
+  const action = details.actionDisplayName ?? details.actionId ?? ''
+  const from = details.fromStateId
+  const to = details.toStateId
+  if (from && to) {
+    return action ? `${action} (${from} → ${to})` : `${from} → ${to}`
+  }
+  return action
+}
+
+function summariseAssigned(details) {
+  // Admin UI: management-fe says "unknown user"; an assigned entry with no
+  // assignee is shown as missing, and regulatorView logs it at error.
+  const to = assigneeOf(details) ?? ASSIGNEE_MISSING
+  const from = previousAssigneeOf(details)
+  return from ? `${from} → ${to}` : to
+}
+
+function summariseUnassigned(details) {
+  const from = previousAssigneeOf(details)
+  return from ? `was ${from}` : ''
+}
+
+const SUMMARIES = new Map([
+  [ACTION_APPLIED, summariseApplied],
+  [PAYMENT_DATE_CHANGED_ACTION, summarisePaymentDateChanged],
+  [ACTION_ASSIGNED, summariseAssigned],
+  [ACTION_UNASSIGNED, summariseUnassigned],
+  [ACTION_NOTE_ADDED, () => ''],
+  // The areas queried are the at-a-glance summary; the (optional) reason
+  // is shown in full in the disclosure rather than truncated here.
+  [
+    ACTION_APPLICATION_QUERIED,
+    (details) => queriedSectionLabels(details.sections).join(', ')
+  ],
+  [ACTION_NOTIFICATION_SENT, (details) => details.recipient ?? ''],
+  [ACTION_NOTIFICATION_SKIPPED, reasonOf],
+  [ACTION_NOTIFICATION_FAILED, errorMessageOf],
+  [
+    ACTION_STATUS_PUSH_SENT,
+    (details) => details.toStateDisplayName ?? details.toStateId ?? ''
+  ],
+  [ACTION_STATUS_PUSH_SKIPPED, reasonOf],
+  [ACTION_STATUS_PUSH_FAILED, errorMessageOf],
+  [
+    ACCREDITATION_NUMBER_CORRECTED_ACTION,
+    summariseAccreditationNumberCorrected
+  ],
+  [
+    LAST_YEARS_ACCREDITATION_NUMBER_ADDED_ACTION,
+    summariseLastYearsAccreditationNumberAdded
+  ]
+])
+
 /**
  * Build a one-line summary of an audit entry from its `action` and
  * `details`. Falls back to an empty string when there is nothing useful to
@@ -453,55 +528,227 @@ export function summariseAuditEntry(entry) {
     return ''
   }
   const details = entry.details ?? {}
-  switch (entry.action) {
-    case ACTION_APPLIED: {
-      const action = details.actionDisplayName ?? details.actionId ?? ''
-      const from = details.fromStateId
-      const to = details.toStateId
-      if (from && to) {
-        return action ? `${action} (${from} → ${to})` : `${from} → ${to}`
-      }
-      return action
-    }
-    case PAYMENT_DATE_CHANGED_ACTION:
-      return summarisePaymentDateChanged(details)
-    case ACTION_ASSIGNED: {
-      // Admin UI: management-fe says "unknown user"; an assigned entry with no
-      // assignee is shown as missing, and regulatorView logs it at error.
-      const to = assigneeOf(details) ?? ASSIGNEE_MISSING
-      const from = details.previousAssigneeName ?? details.previousAssigneeId
-      return from ? `${from} → ${to}` : to
-    }
-    case ACTION_UNASSIGNED: {
-      const from = details.previousAssigneeName ?? details.previousAssigneeId
-      return from ? `was ${from}` : ''
-    }
-    case ACTION_NOTE_ADDED:
-      return ''
-    case ACTION_APPLICATION_QUERIED:
-      // The areas queried are the at-a-glance summary; the (optional) reason
-      // is shown in full in the disclosure rather than truncated here.
-      return queriedSectionLabels(details.sections).join(', ')
-    case ACTION_NOTIFICATION_SENT:
-      return details.recipient ?? ''
-    case ACTION_NOTIFICATION_SKIPPED:
-      return details.reason ?? ''
-    case ACTION_NOTIFICATION_FAILED:
-      return details.errorMessage ?? ''
-    case ACTION_STATUS_PUSH_SENT:
-      return details.toStateDisplayName ?? details.toStateId ?? ''
-    case ACTION_STATUS_PUSH_SKIPPED:
-      return details.reason ?? ''
-    case ACTION_STATUS_PUSH_FAILED:
-      return details.errorMessage ?? ''
-    case ACCREDITATION_NUMBER_CORRECTED_ACTION:
-      return summariseAccreditationNumberCorrected(details)
-    case LAST_YEARS_ACCREDITATION_NUMBER_ADDED_ACTION:
-      return summariseLastYearsAccreditationNumberAdded(details)
-    default:
-      return ''
-  }
+  const summarise = SUMMARIES.get(entry.action)
+  return summarise ? summarise(details) : ''
 }
+
+function submittedRows(entry, details, payload) {
+  const rows = []
+  if (details.typeId) {
+    rows.push({ key: 'Type', value: details.typeId })
+  }
+  if (details.stateId) {
+    rows.push({ key: 'Initial state', value: details.stateId })
+  }
+  const actor = actorOf(entry)
+  if (actor) {
+    rows.push({ key: 'Submitted by', value: actor })
+  }
+  const payloadJson = formatPayloadForAudit(payload)
+  if (payloadJson !== '') {
+    rows.push({ key: 'Payload', value: payloadJson, preformatted: true })
+  }
+  return rows
+}
+
+function appliedRows(entry, details) {
+  const rows = []
+  const action = details.actionDisplayName ?? details.actionId
+  if (action) {
+    rows.push({ key: 'Action', value: action })
+  }
+  if (details.fromStateId) {
+    rows.push({ key: 'Previous state', value: details.fromStateId })
+  }
+  if (details.toStateId) {
+    rows.push({ key: 'New state', value: details.toStateId })
+  }
+  const actor = actorOf(entry)
+  if (actor) {
+    rows.push({ key: 'Applied by', value: actor })
+  }
+  return rows
+}
+
+function assignedRows(entry, details) {
+  const rows = [
+    {
+      key: 'Previously assigned to',
+      value: previousAssigneeOf(details) ?? 'Nobody'
+    },
+    {
+      key: 'Now assigned to',
+      value: assigneeOf(details) ?? ASSIGNEE_MISSING
+    }
+  ]
+  const actor = actorOf(entry)
+  if (actor) {
+    rows.push({ key: 'Assigned by', value: actor })
+  }
+  return rows
+}
+
+function unassignedRows(entry, details) {
+  const rows = []
+  const previous = previousAssigneeOf(details)
+  if (previous) {
+    rows.push({ key: 'Previously assigned to', value: previous })
+  }
+  const actor = actorOf(entry)
+  if (actor) {
+    rows.push({ key: 'Unassigned by', value: actor })
+  }
+  return rows
+}
+
+function noteAddedRows(entry, details) {
+  const rows = []
+  const actor = actorOf(entry)
+  if (actor) {
+    rows.push({ key: 'Added by', value: actor })
+  }
+  const text = details.noteText
+  if (typeof text === 'string' && text.length > 0) {
+    rows.push({ key: 'Note', value: text, multiline: true })
+  }
+  return rows
+}
+
+function queriedRows(entry, details) {
+  // RA-291/RA-534: ReAccreditationQueryService stamps `actionId`,
+  // `sections` (comma-joined) and `reason` onto this entry. The reason is
+  // optional (RA-534) — render its row only when the caseworker entered
+  // one, matching how every other action omits absent rows.
+  const rows = []
+  const areas = queriedSectionLabels(details.sections)
+  if (areas.length > 0) {
+    rows.push({ key: 'Areas queried', value: areas.join(', ') })
+  }
+  const actor = actorOf(entry)
+  if (actor) {
+    rows.push({ key: 'Queried by', value: actor })
+  }
+  if (typeof details.reason === 'string' && details.reason.trim() !== '') {
+    rows.push({ key: 'Reason', value: details.reason, multiline: true })
+  }
+  return rows
+}
+
+function slaExtendedRows(entry, details) {
+  // RA-572 follow-up. `SlaService.AppendAuditEntry` stamps the mandatory
+  // `reason` plus before/after snapshots of the SLA clock
+  // (`before|afterStartedAt`, `before|afterTargetDuration`) and an
+  // `additionalDuration`. The three duration values are raw ISO-8601
+  // durations ("P30D") and are NOT rendered: instead the before/after
+  // pairs are resolved into the two actual deadline DATES a caseworker
+  // cares about, the same `startedAt + targetDuration` sum the backend
+  // uses for `slaDueDate`. A pair that is absent or unparseable (early
+  // migration entries) yields no row rather than a wrong or empty one.
+  const rows = []
+  const previousDeadline = slaDeadlineDisplay(
+    details.beforeStartedAt,
+    details.beforeTargetDuration
+  )
+  if (previousDeadline) {
+    rows.push({ key: 'Previous deadline', value: previousDeadline })
+  }
+  const newDeadline = slaDeadlineDisplay(
+    details.afterStartedAt,
+    details.afterTargetDuration
+  )
+  if (newDeadline) {
+    rows.push({ key: 'New deadline', value: newDeadline })
+  }
+  const actor = actorOf(entry)
+  if (actor) {
+    rows.push({ key: 'Changed by', value: actor })
+  }
+  // The reason is the point of the entry, and users paste multi-line
+  // text into the 500-character field, so it renders paragraph-per-line
+  // rather than as one run-on line. Browsers normalise a `<textarea>`'s
+  // line breaks to CRLF on submit, so the stored reason is normalised
+  // back to LF here — the template splits on `\n` and would otherwise
+  // leave a stray carriage return on the end of every paragraph.
+  if (typeof details.reason === 'string' && details.reason.trim() !== '') {
+    rows.push({
+      key: 'Reason for change',
+      value: details.reason.replaceAll('\r\n', '\n'),
+      multiline: true
+    })
+  }
+  return rows
+}
+
+function routedToNationRows(_entry, details) {
+  // RA-125/RA-526: ReAccreditationNationRoutingHook stamps `nation` and
+  // `derivedFrom` onto this entry's details. Both are rendered through
+  // display-name maps: raw enum/internal values (`NorthernIreland`,
+  // `submitted`) are not fit for a caseworker-facing page on their own.
+  const rows = []
+  if (details.nation) {
+    rows.push({ key: 'Nation', value: nationLabel(details.nation) })
+  }
+  if (details.derivedFrom) {
+    rows.push({
+      key: 'Derived from',
+      value: derivedFromDisplayName(details.derivedFrom)
+    })
+  }
+  return rows
+}
+
+function nationCorrectedRows(_entry, details) {
+  // RA-526: ReAccreditationNationCorrectionMigration stamps `from`/`to`
+  // (and `reason`) onto this entry's details when it corrects a nation
+  // that was wrongly derived by the pre-RA-526 postcode-based hook. The
+  // migration applies corrections directly rather than a separate
+  // dry-run pass, so this entry is the review trail for each one, not
+  // just an audit nicety.
+  const rows = []
+  if (details.from) {
+    rows.push({
+      key: 'Previous nation',
+      value: nationLabel(details.from)
+    })
+  }
+  if (details.to) {
+    rows.push({
+      key: 'Corrected nation',
+      value: nationLabel(details.to)
+    })
+  }
+  if (details.reason) {
+    rows.push({ key: 'Reason', value: details.reason, multiline: true })
+  }
+  return rows
+}
+
+const DETAIL_ROWS = new Map([
+  [ACTION_WORK_ITEM_SUBMITTED, submittedRows],
+  [ACTION_APPLIED, appliedRows],
+  [PAYMENT_DATE_CHANGED_ACTION, (entry) => paymentDateChangedRows(entry)],
+  [ACTION_ASSIGNED, assignedRows],
+  [ACTION_UNASSIGNED, unassignedRows],
+  [ACTION_NOTE_ADDED, noteAddedRows],
+  [ACTION_APPLICATION_QUERIED, queriedRows],
+  [ACTION_SLA_EXTENDED, slaExtendedRows],
+  [ACTION_NOTIFICATION_SENT, notificationDetailRows],
+  [ACTION_NOTIFICATION_SKIPPED, notificationDetailRows],
+  [ACTION_NOTIFICATION_FAILED, notificationDetailRows],
+  [ACTION_STATUS_PUSH_SENT, statusPushDetailRows],
+  [ACTION_STATUS_PUSH_SKIPPED, statusPushDetailRows],
+  [ACTION_STATUS_PUSH_FAILED, statusPushDetailRows],
+  [ACTION_ROUTED_TO_NATION, routedToNationRows],
+  [ACTION_NATION_CORRECTED, nationCorrectedRows],
+  [
+    ACCREDITATION_NUMBER_CORRECTED_ACTION,
+    (_entry, details) => accreditationNumberCorrectedRows(details)
+  ],
+  [
+    LAST_YEARS_ACCREDITATION_NUMBER_ADDED_ACTION,
+    (_entry, details) => lastYearsAccreditationNumberAddedRows(details)
+  ]
+])
 
 /**
  * Project the structured `details` of an audit entry into a list of
@@ -521,205 +768,8 @@ export function detailRowsForAuditEntry(entry, { payload } = {}) {
     return []
   }
   const details = entry.details ?? {}
-  switch (entry.action) {
-    case ACTION_WORK_ITEM_SUBMITTED: {
-      const rows = []
-      if (details.typeId) {
-        rows.push({ key: 'Type', value: details.typeId })
-      }
-      if (details.stateId) {
-        rows.push({ key: 'Initial state', value: details.stateId })
-      }
-      const actor = entry.createdByName ?? entry.createdBy
-      if (actor) {
-        rows.push({ key: 'Submitted by', value: actor })
-      }
-      const payloadJson = formatPayloadForAudit(payload)
-      if (payloadJson !== '') {
-        rows.push({ key: 'Payload', value: payloadJson, preformatted: true })
-      }
-      return rows
-    }
-    case ACTION_APPLIED: {
-      const rows = []
-      const action = details.actionDisplayName ?? details.actionId
-      if (action) {
-        rows.push({ key: 'Action', value: action })
-      }
-      if (details.fromStateId) {
-        rows.push({ key: 'Previous state', value: details.fromStateId })
-      }
-      if (details.toStateId) {
-        rows.push({ key: 'New state', value: details.toStateId })
-      }
-      const actor = entry.createdByName ?? entry.createdBy
-      if (actor) {
-        rows.push({ key: 'Applied by', value: actor })
-      }
-      return rows
-    }
-    case PAYMENT_DATE_CHANGED_ACTION:
-      return paymentDateChangedRows(entry)
-    case ACTION_ASSIGNED: {
-      const rows = []
-      const previous =
-        details.previousAssigneeName ?? details.previousAssigneeId
-      rows.push({ key: 'Previously assigned to', value: previous ?? 'Nobody' })
-      rows.push({
-        key: 'Now assigned to',
-        value: assigneeOf(details) ?? ASSIGNEE_MISSING
-      })
-      const actor = entry.createdByName ?? entry.createdBy
-      if (actor) {
-        rows.push({ key: 'Assigned by', value: actor })
-      }
-      return rows
-    }
-    case ACTION_UNASSIGNED: {
-      const rows = []
-      const previous =
-        details.previousAssigneeName ?? details.previousAssigneeId
-      if (previous) {
-        rows.push({ key: 'Previously assigned to', value: previous })
-      }
-      const actor = entry.createdByName ?? entry.createdBy
-      if (actor) {
-        rows.push({ key: 'Unassigned by', value: actor })
-      }
-      return rows
-    }
-    case ACTION_NOTE_ADDED: {
-      const rows = []
-      const actor = entry.createdByName ?? entry.createdBy
-      if (actor) {
-        rows.push({ key: 'Added by', value: actor })
-      }
-      const text = details.noteText
-      if (typeof text === 'string' && text.length > 0) {
-        rows.push({ key: 'Note', value: text, multiline: true })
-      }
-      return rows
-    }
-    case ACTION_APPLICATION_QUERIED: {
-      // RA-291/RA-534: ReAccreditationQueryService stamps `actionId`,
-      // `sections` (comma-joined) and `reason` onto this entry. The reason is
-      // optional (RA-534) — render its row only when the caseworker entered
-      // one, matching how every other action omits absent rows.
-      const rows = []
-      const areas = queriedSectionLabels(details.sections)
-      if (areas.length > 0) {
-        rows.push({ key: 'Areas queried', value: areas.join(', ') })
-      }
-      const actor = entry.createdByName ?? entry.createdBy
-      if (actor) {
-        rows.push({ key: 'Queried by', value: actor })
-      }
-      if (typeof details.reason === 'string' && details.reason.trim() !== '') {
-        rows.push({ key: 'Reason', value: details.reason, multiline: true })
-      }
-      return rows
-    }
-    case ACTION_SLA_EXTENDED: {
-      // RA-572 follow-up. `SlaService.AppendAuditEntry` stamps the mandatory
-      // `reason` plus before/after snapshots of the SLA clock
-      // (`before|afterStartedAt`, `before|afterTargetDuration`) and an
-      // `additionalDuration`. The three duration values are raw ISO-8601
-      // durations ("P30D") and are NOT rendered: instead the before/after
-      // pairs are resolved into the two actual deadline DATES a caseworker
-      // cares about, the same `startedAt + targetDuration` sum the backend
-      // uses for `slaDueDate`. A pair that is absent or unparseable (early
-      // migration entries) yields no row rather than a wrong or empty one.
-      const rows = []
-      const previousDeadline = slaDeadlineDisplay(
-        details.beforeStartedAt,
-        details.beforeTargetDuration
-      )
-      if (previousDeadline) {
-        rows.push({ key: 'Previous deadline', value: previousDeadline })
-      }
-      const newDeadline = slaDeadlineDisplay(
-        details.afterStartedAt,
-        details.afterTargetDuration
-      )
-      if (newDeadline) {
-        rows.push({ key: 'New deadline', value: newDeadline })
-      }
-      const actor = entry.createdByName ?? entry.createdBy
-      if (actor) {
-        rows.push({ key: 'Changed by', value: actor })
-      }
-      // The reason is the point of the entry, and users paste multi-line
-      // text into the 500-character field, so it renders paragraph-per-line
-      // rather than as one run-on line. Browsers normalise a `<textarea>`'s
-      // line breaks to CRLF on submit, so the stored reason is normalised
-      // back to LF here — the template splits on `\n` and would otherwise
-      // leave a stray carriage return on the end of every paragraph.
-      if (typeof details.reason === 'string' && details.reason.trim() !== '') {
-        rows.push({
-          key: 'Reason for change',
-          value: details.reason.replaceAll('\r\n', '\n'),
-          multiline: true
-        })
-      }
-      return rows
-    }
-    case ACTION_NOTIFICATION_SENT:
-    case ACTION_NOTIFICATION_SKIPPED:
-    case ACTION_NOTIFICATION_FAILED:
-      return notificationDetailRows(entry, details)
-    case ACTION_STATUS_PUSH_SENT:
-    case ACTION_STATUS_PUSH_SKIPPED:
-    case ACTION_STATUS_PUSH_FAILED:
-      return statusPushDetailRows(entry, details)
-    case ACTION_ROUTED_TO_NATION: {
-      // RA-125/RA-526: ReAccreditationNationRoutingHook stamps `nation` and
-      // `derivedFrom` onto this entry's details. Both are rendered through
-      // display-name maps: raw enum/internal values (`NorthernIreland`,
-      // `submitted`) are not fit for a caseworker-facing page on their own.
-      const rows = []
-      if (details.nation) {
-        rows.push({ key: 'Nation', value: nationLabel(details.nation) })
-      }
-      if (details.derivedFrom) {
-        rows.push({
-          key: 'Derived from',
-          value: derivedFromDisplayName(details.derivedFrom)
-        })
-      }
-      return rows
-    }
-    case ACTION_NATION_CORRECTED: {
-      // RA-526: ReAccreditationNationCorrectionMigration stamps `from`/`to`
-      // (and `reason`) onto this entry's details when it corrects a nation
-      // that was wrongly derived by the pre-RA-526 postcode-based hook. The
-      // migration applies corrections directly rather than a separate
-      // dry-run pass, so this entry is the review trail for each one, not
-      // just an audit nicety.
-      const rows = []
-      if (details.from) {
-        rows.push({
-          key: 'Previous nation',
-          value: nationLabel(details.from)
-        })
-      }
-      if (details.to) {
-        rows.push({
-          key: 'Corrected nation',
-          value: nationLabel(details.to)
-        })
-      }
-      if (details.reason) {
-        rows.push({ key: 'Reason', value: details.reason, multiline: true })
-      }
-      return rows
-    }
-    case ACCREDITATION_NUMBER_CORRECTED_ACTION:
-      return accreditationNumberCorrectedRows(details)
-    case LAST_YEARS_ACCREDITATION_NUMBER_ADDED_ACTION:
-      return lastYearsAccreditationNumberAddedRows(details)
-    default:
-      return []
-  }
+  const rowsFor = DETAIL_ROWS.get(entry.action)
+  return rowsFor ? rowsFor(entry, details, payload) : []
 }
 
 function formatPayloadForAudit(payload) {

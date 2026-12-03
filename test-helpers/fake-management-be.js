@@ -3,6 +3,13 @@ import { http, HttpResponse } from 'msw'
 import { mswServer } from './msw-server.js'
 import { BACKEND_URL } from './fake-backend.js'
 
+const RE_ACCREDITATION = 're-accreditation'
+const ASSESSMENT_IN_PROGRESS = 'assessment-in-progress'
+const AWAITING_DECISION = 'awaiting-decision'
+// The caseworker every fake work item is assigned to.
+const CASEWORKER_ID = 'caseworker-oid-1'
+const CASEWORKER_NAME = 'Morgan Caseworker'
+
 // Where the default config looks for epr-register-enrol-management-be.
 export const MANAGEMENT_BE_URL = 'http://localhost:8085'
 
@@ -16,8 +23,8 @@ export const reAccreditationStates = () =>
     ['submitted', 'Not started', 'status'],
     ['duly-made', 'Duly made', 'status'],
     ['assessment-started', 'Duly made', 'none'],
-    ['assessment-in-progress', 'Updated', 'status'],
-    ['awaiting-decision', 'Awaiting decision', 'partial'],
+    [ASSESSMENT_IN_PROGRESS, 'Updated', 'status'],
+    [AWAITING_DECISION, 'Awaiting decision', 'partial'],
     ['queried', 'Queried', 'query'],
     ['updated', 'Updated', 'status'],
     ['approved-pending-contact', 'Approved', 'none'],
@@ -41,9 +48,9 @@ export const statusMapping = () => ({
     ['submitted', 'Submitted'],
     ['duly-made', 'DulyMade'],
     ['assessment-started', 'DulyMade'],
-    ['assessment-in-progress', 'Updated'],
+    [ASSESSMENT_IN_PROGRESS, 'Updated'],
     ['updated', 'Updated'],
-    ['awaiting-decision', 'AwaitingDecision'],
+    [AWAITING_DECISION, 'AwaitingDecision'],
     ['approved', 'Approved'],
     ['rejected', 'Rejected']
   ].map(([stateId, applicationStatus]) => ({ stateId, applicationStatus })),
@@ -58,11 +65,11 @@ export const statusMapping = () => ({
 export function workItem(overrides = {}, payload = {}) {
   return {
     id: '3f9a1c2e-4b5d-4e6f-8a7b-9c0d1e2f3a4b',
-    typeId: 're-accreditation',
-    stateId: 'assessment-in-progress',
+    typeId: RE_ACCREDITATION,
+    stateId: ASSESSMENT_IN_PROGRESS,
     lastModifiedAt: '2026-11-18T10:00:00Z',
-    assignedToId: 'caseworker-oid-1',
-    assignedToName: 'Morgan Caseworker',
+    assignedToId: CASEWORKER_ID,
+    assignedToName: CASEWORKER_NAME,
     payload: {
       // A real work item's applicationReference is the Legacy application
       // reference (AP…), not the RA- reference the ticket names.
@@ -92,6 +99,31 @@ export const legacyStatus = (workItemId, applicationStatus) =>
       }
     : { workItemId, found: false, applicationId: null, applicationStatus: null }
 
+/** The re-accreditation states, as GET /work-items/re-accreditation/states answers. */
+const statesResponse = () =>
+  HttpResponse.json({
+    typeId: RE_ACCREDITATION,
+    templateVersion: '1',
+    states: reAccreditationStates()
+  })
+
+/** The Legacy lookup finding each work item asked about, at Updated. */
+const everyWorkItemAtUpdated = (request) =>
+  HttpResponse.json({
+    items: new URL(request.url).searchParams
+      .getAll('workItemId')
+      .map((id) => legacyStatus(id, 'Updated'))
+  })
+
+/** A handler that records each request under its name, then answers it. */
+const recorder =
+  (requests) =>
+  (name, handler) =>
+  ({ request }) => {
+    requests[name].push(request)
+    return handler(request)
+  }
+
 /**
  * Serve everything the work items page calls, each answering as given or, by
  * default, with a working response. Each request is recorded under its name.
@@ -105,27 +137,12 @@ export const legacyStatus = (workItemId, applicationStatus) =>
  */
 export function useFakeCaseManagement({
   workItems = () => workItemsPage([]),
-  states = () =>
-    HttpResponse.json({
-      typeId: 're-accreditation',
-      templateVersion: '1',
-      states: reAccreditationStates()
-    }),
+  states = statesResponse,
   mapping = () => HttpResponse.json(statusMapping()),
-  statuses = (request) =>
-    HttpResponse.json({
-      items: new URL(request.url).searchParams
-        .getAll('workItemId')
-        .map((id) => legacyStatus(id, 'Updated'))
-    })
+  statuses = everyWorkItemAtUpdated
 } = {}) {
   const requests = { workItems: [], states: [], mapping: [], statuses: [] }
-  const recorded =
-    (name, handler) =>
-    ({ request }) => {
-      requests[name].push(request)
-      return handler(request)
-    }
+  const recorded = recorder(requests)
   mswServer.use(
     http.get(
       `${MANAGEMENT_BE_URL}/work-items`,
@@ -149,6 +166,97 @@ export function useFakeCaseManagement({
 
 export const WORK_ITEM_ID = '3f9a1c2e-4b5d-4e6f-8a7b-9c0d1e2f3a4b'
 
+// The payload of workItemResponse: a submitted reprocessor's application.
+const workItemPayload = () => ({
+  applicationReference: 'AP27EA500500ABPL',
+  operatorOrganisationId: '500112',
+  organisationName: 'Calder Valley Recycling Ltd',
+  registrationNumber: 'R25ER5001120018PL',
+  wasteProcessingType: 'reprocessor',
+  nation: 'England',
+  material: 'plastic',
+  chargeAmountPence: 280000,
+  paymentDate: '2026-09-30T00:00:00Z',
+  siteAddress: {
+    line1: '1 Mill Lane',
+    town: 'Halifax',
+    postcode: 'HX1 1AA'
+  },
+  companiesHouseNumber: '01234567',
+  permitNumbers: ['EPR/AB1234CD'],
+  prns: {
+    plannedTonnageBand: 'UpTo5000',
+    authorisers: [
+      { fullName: 'Pat Authoriser', email: 'pat.authoriser@example.com' }
+    ]
+  },
+  samplingPlan: {
+    files: [
+      {
+        fileId: 'file-1',
+        filename: 'sampling-plan.pdf',
+        scanStatus: 'Clean',
+        uploadedAt: '2026-09-30T10:00:00Z'
+      }
+    ]
+  },
+  businessPlan: {
+    newInfrastructurePercent: 60,
+    newInfrastructureDetail: 'A new baler'
+  },
+  submitterContactDetails: {
+    fullName: 'Sam Contact',
+    email: 'sam.contact@example.com',
+    phone: '01632 960000',
+    jobTitle: 'Operations manager'
+  }
+})
+
+// The audit log of workItemResponse, newest first.
+const workItemAuditLog = () => [
+  {
+    id: '0d6e2b1a-2222-4c3d-8e9f-000000000003',
+    action: 'status-push-sent',
+    actionDisplayName: 'Status pushed to the Operator journey',
+    details: {
+      actionId: 'start-assessment',
+      fromStateId: 'duly-made',
+      toStateId: ASSESSMENT_IN_PROGRESS
+    },
+    createdAt: '2026-10-02T09:00:01Z',
+    createdBy: null,
+    createdByName: null,
+    stateId: ASSESSMENT_IN_PROGRESS
+  },
+  {
+    id: '0d6e2b1a-2222-4c3d-8e9f-000000000002',
+    action: 'notification-failed',
+    actionDisplayName: 'Notification failed',
+    details: {
+      templateKey: 'duly-made',
+      recipient: 'sam.contact@example.com',
+      errorMessage: 'Notify refused the request'
+    },
+    createdAt: '2026-10-02T09:00:00Z',
+    createdBy: 'lead@example.com',
+    createdByName: 'Lee Lead',
+    stateId: 'duly-made'
+  },
+  {
+    id: '0d6e2b1a-2222-4c3d-8e9f-000000000001',
+    action: 'assigned',
+    actionDisplayName: 'Assigned',
+    details: {
+      assigneeId: CASEWORKER_ID,
+      assigneeName: CASEWORKER_NAME
+    },
+    createdAt: '2026-10-01T10:00:00Z',
+    createdBy: 'lead-oid-1',
+    createdByName: 'Lee Lead',
+    stateId: 'submitted'
+  }
+]
+
 /**
  * A re-accreditation work item as GET /work-items/{id} returns it
  * (WorkItemResponse in management-be): envelope, payload, notes, audit log
@@ -158,68 +266,24 @@ export const WORK_ITEM_ID = '3f9a1c2e-4b5d-4e6f-8a7b-9c0d1e2f3a4b'
 export function workItemResponse(overrides = {}, payload = {}) {
   return {
     id: WORK_ITEM_ID,
-    typeId: 're-accreditation',
-    stateId: 'assessment-in-progress',
+    typeId: RE_ACCREDITATION,
+    stateId: ASSESSMENT_IN_PROGRESS,
     submittedAt: '2026-10-01T09:00:00Z',
     lastModifiedAt: '2026-11-18T10:00:00Z',
     submittedBy: 'operator@example.com',
     templateVersion: 'v12',
-    payload: {
-      applicationReference: 'AP27EA500500ABPL',
-      operatorOrganisationId: '500112',
-      organisationName: 'Calder Valley Recycling Ltd',
-      registrationNumber: 'R25ER5001120018PL',
-      wasteProcessingType: 'reprocessor',
-      nation: 'England',
-      material: 'plastic',
-      chargeAmountPence: 280000,
-      paymentDate: '2026-09-30T00:00:00Z',
-      siteAddress: {
-        line1: '1 Mill Lane',
-        town: 'Halifax',
-        postcode: 'HX1 1AA'
-      },
-      companiesHouseNumber: '01234567',
-      permitNumbers: ['EPR/AB1234CD'],
-      prns: {
-        plannedTonnageBand: 'UpTo5000',
-        authorisers: [
-          { fullName: 'Pat Authoriser', email: 'pat.authoriser@example.com' }
-        ]
-      },
-      samplingPlan: {
-        files: [
-          {
-            fileId: 'file-1',
-            filename: 'sampling-plan.pdf',
-            scanStatus: 'Clean',
-            uploadedAt: '2026-09-30T10:00:00Z'
-          }
-        ]
-      },
-      businessPlan: {
-        newInfrastructurePercent: 60,
-        newInfrastructureDetail: 'A new baler'
-      },
-      submitterContactDetails: {
-        fullName: 'Sam Contact',
-        email: 'sam.contact@example.com',
-        phone: '01632 960000',
-        jobTitle: 'Operations manager'
-      },
-      ...payload
-    },
+    payload: { ...workItemPayload(), ...payload },
     availableActions: [
       {
         actionId: 'move-to-awaiting-decision',
         displayName: 'Send for decision',
-        fromStateId: 'assessment-in-progress',
-        toStateId: 'awaiting-decision',
+        fromStateId: ASSESSMENT_IN_PROGRESS,
+        toStateId: AWAITING_DECISION,
         callerInvocable: true
       }
     ],
-    assignedToId: 'caseworker-oid-1',
-    assignedToName: 'Morgan Caseworker',
+    assignedToId: CASEWORKER_ID,
+    assignedToName: CASEWORKER_NAME,
     assignedAt: '2026-10-02T09:00:00Z',
     assignedBy: 'lead-oid-1',
     notes: [
@@ -227,59 +291,17 @@ export function workItemResponse(overrides = {}, payload = {}) {
         id: '0d6e2b1a-1111-4c3d-8e9f-000000000001',
         text: 'Permit checked',
         createdAt: '2026-10-03T09:00:00Z',
-        createdBy: 'caseworker-oid-1',
-        createdByName: 'Morgan Caseworker'
+        createdBy: CASEWORKER_ID,
+        createdByName: CASEWORKER_NAME
       }
     ],
-    auditLog: [
-      {
-        id: '0d6e2b1a-2222-4c3d-8e9f-000000000003',
-        action: 'status-push-sent',
-        actionDisplayName: 'Status pushed to the Operator journey',
-        details: {
-          actionId: 'start-assessment',
-          fromStateId: 'duly-made',
-          toStateId: 'assessment-in-progress'
-        },
-        createdAt: '2026-10-02T09:00:01Z',
-        createdBy: null,
-        createdByName: null,
-        stateId: 'assessment-in-progress'
-      },
-      {
-        id: '0d6e2b1a-2222-4c3d-8e9f-000000000002',
-        action: 'notification-failed',
-        actionDisplayName: 'Notification failed',
-        details: {
-          templateKey: 'duly-made',
-          recipient: 'sam.contact@example.com',
-          errorMessage: 'Notify refused the request'
-        },
-        createdAt: '2026-10-02T09:00:00Z',
-        createdBy: 'lead@example.com',
-        createdByName: 'Lee Lead',
-        stateId: 'duly-made'
-      },
-      {
-        id: '0d6e2b1a-2222-4c3d-8e9f-000000000001',
-        action: 'assigned',
-        actionDisplayName: 'Assigned',
-        details: {
-          assigneeId: 'caseworker-oid-1',
-          assigneeName: 'Morgan Caseworker'
-        },
-        createdAt: '2026-10-01T10:00:00Z',
-        createdBy: 'lead-oid-1',
-        createdByName: 'Lee Lead',
-        stateId: 'submitted'
-      }
-    ],
+    auditLog: workItemAuditLog(),
     slaRemaining: '53.00:00:00',
     slaState: 'OnTrack',
     slaDueDate: '2027-01-10T00:00:00Z',
     slaStartedAt: '2026-09-30T00:00:00Z',
     applicationReference: 'AP27EA500500ABPL',
-    originStateId: 'assessment-in-progress',
+    originStateId: ASSESSMENT_IN_PROGRESS,
     ...overrides
   }
 }
@@ -327,28 +349,13 @@ export const priorYear = () => ({
  *   backend's Legacy lookup; by default, each work item asked about is found
  */
 export function useFakeWorkItem({
-  workItem = () => HttpResponse.json(workItemResponse()),
+  workItem: workItemResponder = () => HttpResponse.json(workItemResponse()),
   priorYear: priorYearResponse = () => HttpResponse.json(priorYear()),
-  states = () =>
-    HttpResponse.json({
-      typeId: 're-accreditation',
-      templateVersion: '1',
-      states: reAccreditationStates()
-    }),
-  statuses = (request) =>
-    HttpResponse.json({
-      items: new URL(request.url).searchParams
-        .getAll('workItemId')
-        .map((id) => legacyStatus(id, 'Updated'))
-    })
+  states = statesResponse,
+  statuses = everyWorkItemAtUpdated
 } = {}) {
   const requests = { workItem: [], priorYear: [], states: [], statuses: [] }
-  const recorded =
-    (name, handler) =>
-    ({ request }) => {
-      requests[name].push(request)
-      return handler(request)
-    }
+  const recorded = recorder(requests)
   mswServer.use(
     http.get(
       `${MANAGEMENT_BE_URL}/work-items/re-accreditation/states`,
@@ -360,7 +367,7 @@ export function useFakeWorkItem({
     ),
     http.get(
       `${MANAGEMENT_BE_URL}/work-items/:id`,
-      recorded('workItem', workItem)
+      recorded('workItem', workItemResponder)
     ),
     http.get(
       `${BACKEND_URL}/admin/accreditation-application-statuses`,

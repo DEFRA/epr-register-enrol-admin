@@ -11,7 +11,10 @@ import {
   statusTag
 } from './legacy-application.js'
 import { maskName } from './mask-personal-data.js'
+import { TAG_COLOURS } from './tag-colours.js'
 import { ukDateTime } from './uk-date-time.js'
+
+const REGISTRATION_NUMBER = 'Registration number'
 
 /**
  * The records the search page (/search) finds, one entry per record type:
@@ -25,18 +28,20 @@ import { ukDateTime } from './uk-date-time.js'
  */
 
 /**
- * Where an Operator journey record's page is: `/operator-journey/{type}/{id}`.
- * The page is RA-754's; until it ships, the link returns 404 (Tom's decision
- * for AC10). The namespace keeps these apart from the Legacy record pages at
+ * Where an Operator journey record's page is: `/operator-journey/{type}/{id}`
+ * (RA-754). The namespace keeps these apart from the Legacy record pages at
  * `/accreditation-applications/{reference}`, whose segment an Operator
  * journey type shares.
  *
  * @param {{ value: string }} type its record type
- * @param {{ id: string }} item as the backend sends it
+ * @param {string} id the record's `id` in a search row
+ * @param {number} [version] one version of it, when not the current one
  * @returns {string}
  */
-const operatorJourneyRecordHref = (type, item) =>
-  `/operator-journey/${type.value}/${encodeURIComponent(item.id)}`
+export const operatorJourneyRecordHref = (type, id, version) =>
+  `/operator-journey/${type.value}/${encodeURIComponent(id)}${
+    version === undefined ? '' : `?version=${version}`
+  }`
 
 // Shown for a value the backend holds none of: an organisation name or number
 // ReEx left unset, or a payment's offline channel or its applications.
@@ -52,7 +57,7 @@ const SEARCH_FIELDS = Object.fromEntries(
     ['id', 'ID'],
     ['accreditationNumber', 'Accreditation number'],
     ['applicationReference', 'Application reference'],
-    ['registrationNumber', 'Registration number'],
+    ['registrationNumber', REGISTRATION_NUMBER],
     ['orsId', 'ORS ID', 'ORS ID'],
     ['organisationNumber', 'Organisation number'],
     ['organisationName', 'Organisation name'],
@@ -108,7 +113,9 @@ const MATERIALS = [
 
 // A year to filter on, from 2000: one rule for every year filter, so they
 // can't drift apart.
-const YEAR = Joi.number().integer().min(2000).max(9999)
+const FIRST_YEAR = 2000
+const LAST_FOUR_DIGIT_YEAR = 9999
+const YEAR = Joi.number().integer().min(FIRST_YEAR).max(LAST_FOUR_DIGIT_YEAR)
 
 const offeredYears = () => ({
   ok: true,
@@ -142,6 +149,7 @@ const materialFilter = {
  * @property {string} value its `type` in this page's URL
  * @property {string} text its name in the record type choice
  * @property {boolean} inUrl whether its links name it (the Legacy type is what a URL with no type means, so its links don't)
+ * @property {{ heading: string, field: string }} [reference] an Operator journey type's own reference: what it is called, and its search row's field
  * @property {string} title the page's title and heading for it
  * @property {{ one: string, many: string }} noun what one and many of it are called
  * @property {{ one: string, many: string }} counted what the "Showing" line counts
@@ -211,7 +219,7 @@ const LEGACY = {
     'Reference',
     'Status',
     'Organisation',
-    'Registration number',
+    REGISTRATION_NUMBER,
     'Material',
     'Year',
     'Updated'
@@ -268,7 +276,7 @@ const LEGACY = {
  * noticed. The search carries on (Tom's decision, RA-753: "Show as stored +
  * log").
  */
-function statusCell(type, item, logger) {
+export function statusCell(type, item, logger) {
   const known = type.statuses.find(({ value }) => value === item.status)
   if (known) {
     return { tag: { text: known.text, classes: known.classes } }
@@ -277,7 +285,7 @@ function statusCell(type, item, logger) {
     { record: { type: type.value, id: item.id }, status: item.status },
     `epr-register-enrol-backend GET ${type.path} returned a status this page does not know`
   )
-  return { tag: { text: item.status, classes: 'govuk-tag--grey' } }
+  return { tag: { text: item.status, classes: TAG_COLOURS.grey } }
 }
 
 // What the backend always sends with an Operator journey item, and the
@@ -313,7 +321,7 @@ const fieldOf = (item, field) =>
   field.split('.').reduce((value, key) => value[key], item)
 
 // A value as held: null for null, or for a string that is blank.
-const held = (value) =>
+export const held = (value) =>
   typeof value === 'string' && value.trim() === '' ? null : value
 
 // An Operator journey type, from what makes it different. One results row
@@ -333,6 +341,7 @@ function operatorJourneyType({
     ...rest,
     inUrl: true,
     statuses,
+    reference,
     title: `Search Operator journey ${noun.many}`,
     noun,
     counted: noun,
@@ -360,7 +369,7 @@ function operatorJourneyType({
     return [
       {
         text: String(held(fieldOf(item, reference.field)) ?? item.id),
-        href: operatorJourneyRecordHref(type, item),
+        href: operatorJourneyRecordHref(type, item.id),
         classes: 'app-results__ref-cell'
       },
       // Every type with statuses has a Status column, so a cell for each row.
@@ -568,9 +577,9 @@ export const RECORD_TYPES = [
       field: 'accreditationNumber'
     },
     statuses: [
-      { value: 'Approved', text: 'Approved', classes: 'govuk-tag--green' },
-      { value: 'Suspended', text: 'Suspended', classes: 'govuk-tag--orange' },
-      { value: 'Cancelled', text: 'Cancelled', classes: 'govuk-tag--grey' }
+      { value: 'Approved', text: 'Approved', classes: TAG_COLOURS.green },
+      { value: 'Suspended', text: 'Suspended', classes: TAG_COLOURS.orange },
+      { value: 'Cancelled', text: 'Cancelled', classes: TAG_COLOURS.grey }
     ],
     searchFields: searchFields(
       'id',
@@ -628,12 +637,12 @@ export const RECORD_TYPES = [
     text: 'Operator journey: registrations',
     noun: { one: 'registration', many: 'registrations' },
     path: '/admin/operator-journey/registrations',
-    reference: { heading: 'Registration number', field: 'registrationNumber' },
+    reference: { heading: REGISTRATION_NUMBER, field: 'registrationNumber' },
     statuses: [
-      { value: 'Created', text: 'Created', classes: 'govuk-tag--blue' },
-      { value: 'Approved', text: 'Approved', classes: 'govuk-tag--green' },
-      { value: 'Rejected', text: 'Rejected', classes: 'govuk-tag--red' },
-      { value: 'Cancelled', text: 'Cancelled', classes: 'govuk-tag--grey' }
+      { value: 'Created', text: 'Created', classes: TAG_COLOURS.blue },
+      { value: 'Approved', text: 'Approved', classes: TAG_COLOURS.green },
+      { value: 'Rejected', text: 'Rejected', classes: TAG_COLOURS.red },
+      { value: 'Cancelled', text: 'Cancelled', classes: TAG_COLOURS.grey }
     ],
     searchFields: searchFields(
       'id',
@@ -673,9 +682,9 @@ export const RECORD_TYPES = [
     path: '/admin/operator-journey/overseas-sites',
     reference: { heading: 'ORS ID', field: 'orsId' },
     statuses: [
-      { value: 'Proposed', text: 'Proposed', classes: 'govuk-tag--blue' },
-      { value: 'Active', text: 'Active', classes: 'govuk-tag--green' },
-      { value: 'Discarded', text: 'Discarded', classes: 'govuk-tag--grey' }
+      { value: 'Proposed', text: 'Proposed', classes: TAG_COLOURS.blue },
+      { value: 'Active', text: 'Active', classes: TAG_COLOURS.green },
+      { value: 'Discarded', text: 'Discarded', classes: TAG_COLOURS.grey }
     ],
     searchFields: searchFields(
       'id',
@@ -720,7 +729,7 @@ export const recordTypeOf = (value) =>
  * one-value filter's value when it has one.
  *
  * @param {Filter} filter
- * @param {unknown} value
+ * @param {string[] | string | number | undefined} value
  * @returns {string[]}
  */
 export function tickedValues(filter, value) {

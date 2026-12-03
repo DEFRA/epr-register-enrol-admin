@@ -348,18 +348,48 @@ describe('Viewing a Legacy accreditation application', () => {
       expect(JSON.stringify(logs)).not.toContain('Mary')
     })
 
-    test("masks the organisation name, as it can be a sole trader's own name, and leaves phone and address unmasked, as agreed for RA-750", async () => {
+    test("masks the organisation name, as it can be a sole trader's own name, and every other field the contract marks personal: a contact's phone and the site address (RA-754 AC11)", async () => {
       useFakeRecord(() => HttpResponse.json(storedApplication()))
 
-      const { $ } = await get(PAGE)
+      const { response, $ } = await get(PAGE)
 
       const document = $('[data-testid="document"]').text()
       expect(document).toContain('"organisationName": "T******* G**** L**"')
-      expect(document).not.toContain('Testmore Glass Ltd')
-      expect(document).toContain('"phone": "07700 900123"')
+      expect(document).toContain('"phone": "0**** 9*****"')
       expect(document).toContain(
-        '"siteAddress": "Unit 4, Furnace Industrial Estate, Glasgow"'
+        '"siteAddress": "U*** 4, F****** I********* E*****, G******"'
       )
+      expect(document).toContain('"jobTitle": "O********* D*******"')
+      for (const stored of [
+        'Testmore Glass Ltd',
+        '07700 900123',
+        'Furnace',
+        'Operations Director'
+      ]) {
+        expect(response.payload).not.toContain(stored)
+      }
+    })
+    test('masks a field called name, tradingName or changedBy wherever a stored document holds one (RA-754: the shared masker now treats them as names)', async () => {
+      useFakeRecord(() =>
+        HttpResponse.json(
+          storedApplication({
+            retiredField: {
+              name: 'Pat Lee',
+              tradingName: 'Lee Glass',
+              changedBy: 'Sam Support'
+            }
+          })
+        )
+      )
+
+      const { response, $ } = await get(PAGE)
+
+      expect($('[data-testid="document"]').text()).toContain(
+        '"name": "P** L**"'
+      )
+      for (const value of ['Pat Lee', 'Lee Glass', 'Sam Support']) {
+        expect(response.payload).not.toContain(value)
+      }
     })
   })
 

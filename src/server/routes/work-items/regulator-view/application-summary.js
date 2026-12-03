@@ -6,8 +6,12 @@
 //   where management-fe shows it as Pending;
 // - processingType(payload), which regulatorView reads, is added;
 // - a file's upload date that cannot be parsed throws (format-date.js);
-// - the beads ids in comments are named as management-fe's, as is
-//   recycling-operations.controller.js.
+// - comments name no issue-tracker ids; recycling-operations.controller.js
+//   is named as management-fe's;
+// - buildSiteAddressLines and overseasSiteAddressLines compare no address
+//   parts: a part that only repeats another is dropped before masking
+//   (repeated-address-parts.js), as masked parts can collide;
+// - for SonarCloud (RA-792): the two TODOs are plain notes.
 import { formatDateTimeGds } from '#/config/nunjucks/filters/format-date.js'
 import { formatSiteAddress, getSitePostcode } from './site-address.js'
 import { materialLabel } from './materials.js'
@@ -118,7 +122,9 @@ export function buildSiteAddressLines(payload) {
   if (address) {
     lines.push(address)
   }
-  if (postcode && !(address && address.includes(postcode))) {
+  // A postcode the address already holds was dropped before masking
+  // (repeated-address-parts.js).
+  if (postcode) {
     lines.push(postcode)
   }
   return lines
@@ -215,8 +221,8 @@ export function fileViewModel(file) {
     // The read is kept — unlike the speculative authority-to-issue reads
     // below, which were removed — because the template already renders the
     // two halves independently and an uploader name is a natural additive
-    // field. TODO(management-fe's epr-ow16): drop this if the producer confirms it will
-    // never emit one.
+    // field. If the producer will never emit one, drop the read here and in
+    // management-fe.
     uploadedAt: file?.uploadedAt ? formatDateTimeGds(file.uploadedAt) : null,
     uploadedBy: file?.uploadedBy || null
   }
@@ -280,8 +286,8 @@ function authoriserEmail(authoriser) {
  * document replace — so a site stored in the weeks before it existed could
  * have had `true` written back permanently, and any submission freezes
  * whatever it read into the work-item payload, which is never re-derived.
- * A work item may therefore carry a `true` that is not true. Tracked as
- * management-fe's `epr-2uxy`; remediation, if any, is on the stored payloads, not here.
+ * A work item may therefore carry a `true` that is not true. Remediation, if
+ * any, is on the stored payloads, not here.
  *
  * Do NOT try to compensate for that in this file. The tempting heuristic —
  * "every site on this item is flagged, so probably none of them are" — would
@@ -368,104 +374,40 @@ function wasteCodeLines(site) {
 
 /**
  * An overseas site's address, from whichever of the two overlapping shapes it
- * actually arrived in.
+ * actually arrived in, the country last (the design).
  *
- * `siteAddress` is the legacy single-line form; `addressLine1` / `2` +
- * `townOrCity` is the structured form RA-292 added. A site may carry both,
- * one, or a PARTIAL structured form — which is the case that makes a plain
- * "structured wins if non-empty" rule wrong. A site with only `townOrCity`
- * and a flat `siteAddress` would render as the bare town, silently dropping
- * the street from a regulator's review of the site.
+ * `addressLine1` is what makes the structured fields a whole address: with it
+ * they are shown and the flat `siteAddress` is not. Without it the flat string
+ * leads and the structured parts follow, so a partial structured form (only
+ * `townOrCity`) never hides the street. A structured part the flat string
+ * already holds was dropped before masking (repeated-address-parts.js, where
+ * the de-duplication invariant is), so nothing here compares values.
  *
- * So `addressLine1` is the test, not emptiness: it is what makes the
- * structured fields a whole address. Without it the flat string leads and any
- * structured field it does not already repeat is appended, so nothing is
- * lost either way and the address is never printed twice.
- *
- * The de-duplication compares whole comma-separated SEGMENTS of the flat
- * string, not substrings. A substring test drops a structured value that
- * merely appears inside the flat one — `townOrCity: "York"` against
- * `"New York Road"` would lose the town from the site's address entirely,
- * which is the same silent data loss this function exists to prevent.
- */
-function addressSegments(lines) {
-  return lines
-    .flatMap((line) => line.split(','))
-    .map((segment) => segment.trim().toLowerCase())
-    .filter((segment) => segment !== '')
-}
-
-/**
- * THE DE-DUPLICATION INVARIANT — read before changing this.
- *
- * De-duplication only ever reconciles the LEGACY FLAT `siteAddress` against
- * the structured fields. It NEVER compares two structured fields with each
- * other.
- *
- * That distinction is the whole rule, and it is a data-fidelity decision
- * rather than a formatting one. A flat string repeating a structured value is
- * an ARTEFACT: one address held in two representations, concatenated, so the
- * repeat carries no information and "…, Netherlands, Netherlands" is just
- * noise. Two structured fields agreeing is a FACT: each was captured
- * separately and each is independently true.
- *
- * An earlier revision de-duplicated the country against the structured parts
- * too, and silently ate the country for every city that shares its country's
- * name — Singapore, Luxembourg, Monaco, Djibouti. Those render "1 Main St,
- * Singapore" with the country simply gone, which for an OVERSEAS reprocessing
- * site is the one field a regulator most needs. It looked like tidy output and
- * was data loss. (Raised by the mgmt-tests teammate via the equivalent
- * `townOrCity == stateOrRegion` case: Bremen is a German city-state, so both
- * are correctly "Bremen" and both must render.)
- *
- * The parts also stay an ARRAY right up to the template, which joins them for
- * display only. Joining earlier and de-duplicating the joined string would be
- * a substring test by another name and would resurrect the `"York"` /
- * `"New York Road"` loss.
+ * The parts stay an ARRAY right up to the template, which joins them for
+ * display only.
  */
 export function overseasSiteAddressLines(site, summary) {
   const structured = [
     site.addressLine1,
     ...(summary ? [] : [site.addressLine2, site.townOrCity])
   ].flatMap(toDisplayLines)
-
-  // The country is the LAST part of the address, per the design — it used to
-  // sit on the site-name line in parentheses.
-  const country = toDisplayLines(site.country)
-
-  // Fully structured: every part was captured independently, so nothing here
-  // is an artefact and nothing is dropped.
-  if (toDisplayLines(site.addressLine1).length > 0) {
-    return [...structured, ...country]
-  }
-
-  const flat = toDisplayLines(site.siteAddress)
-  if (flat.length === 0) {
-    return [...structured, ...country]
-  }
-
-  // Flat string leads. Structured parts and the country are each measured
-  // against the FLAT STRING's segments only — never against one another.
-  const flatSegments = addressSegments(flat)
-  const notAlreadyInFlat = (line) =>
-    !flatSegments.includes(line.trim().toLowerCase())
-
-  return [
-    ...flat,
-    ...structured.filter(notAlreadyInFlat),
-    ...country.filter(notAlreadyInFlat)
-  ]
+  const flat =
+    toDisplayLines(site.addressLine1).length > 0
+      ? []
+      : toDisplayLines(site.siteAddress)
+  return [...flat, ...structured, ...toDisplayLines(site.country)]
 }
 
 /**
  * The interim site has no legacy flat-string form — it only ever arrives
- * structured — so by the invariant above there is nothing to reconcile and
+ * structured — so by the de-duplication invariant there is nothing to reconcile and
  * this is a straight concatenation of the populated parts, country last to
  * match the ORS ordering.
  *
  * That means a genuine repeat is PRESERVED: Bremen is a German city-state, so
  * `townOrCity` and `stateOrRegion` are both correctly "Bremen" and both
- * render. Do not add de-duplication here to tidy it up — see the invariant.
+ * render. Do not add de-duplication here to tidy it up — see the invariant
+ * in repeated-address-parts.js.
  *
  * Unlike the ORS shape this one carries `stateOrRegion` and `postcode`; the
  * ORS shape has NO postcode field on the wire at all.
@@ -663,7 +605,7 @@ export function buildOverseasSite(site) {
 /**
  * Resolve "Authority to issue" (AC02 item 6, RA-292 AC03).
  *
- * TODO(management-fe's epr-ow16): there is no separate authority-to-issue field on the wire.
+ * There is no separate authority-to-issue field on the wire.
  * `HttpCaseWorkingApiAdapter.BuildPayload` emits `prns` as exactly
  * `{ plannedTonnageBand, authorisers[] }`, so the PRN authorisers ARE the
  * people holding authority to issue, and AC02's items 5 and 6 necessarily

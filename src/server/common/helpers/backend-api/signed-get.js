@@ -2,6 +2,7 @@ import { withTraceId } from '@defra/hapi-tracing'
 
 import { config } from '#/config/config.js'
 import { signRequestHeaders } from './sign-request.js'
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 
 // A problem body's code and traceId say what went wrong, and neither holds
 // personal data. Only values shaped like those are logged, never the body
@@ -94,16 +95,16 @@ export async function signedGet(
   const httpFields = { http: { response: { status_code: response.status } } }
   if (!response.ok) {
     const problem = await problemFields(response)
-    if (response.status === 404 && isNotFound?.(problem)) {
+    if (response.status === statusCodes.notFound && isNotFound?.(problem)) {
       return { ok: false, notFound: true }
     }
     return fail({ ...httpFields, ...problem }, `returned ${response.status}`)
   }
 
-  const { error, value } = schema.validate(
+  const { error: invalid, value } = schema.validate(
     await response.json().catch(() => undefined)
   )
-  return error
+  return invalid
     ? fail(httpFields, 'returned a response it could not read')
     : { ok: true, body: value }
 }

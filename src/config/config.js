@@ -6,7 +6,16 @@ import convictFormatWithValidator from 'convict-format-with-validator'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
+// This service's name to the backends it calls, and in its cookie names.
+const serviceId = 'epr-register-enrol-admin'
+
+// This service's client ID in epr-register-enrol-entra-stub (ADMIN_CLIENT_ID in
+// its src/server/common/clients.js). The same string as serviceId, but the
+// stub sets it, not this service.
+const stubClientId = 'epr-register-enrol-admin'
+
 const fourHoursMs = 14400000
+const oneYearMs = 31536000000 // 365 days
 const oneWeekMs = 604800000
 
 const isProduction = process.env.NODE_ENV === 'production'
@@ -155,7 +164,7 @@ export const config = convict({
     clientId: {
       doc: "This service's client ID in the provider. The default is the stub's client.",
       format: String,
-      default: 'epr-register-enrol-admin',
+      default: stubClientId,
       env: 'ENTRA_CLIENT_ID'
     },
     clientSecret: {
@@ -187,7 +196,7 @@ export const config = convict({
     clientId: {
       doc: 'Who this service is to epr-register-enrol-backend: the x-cdp-client-id it sends, and the ClientId of the admin entry in the backend’s ServiceClients config.',
       format: String,
-      default: 'epr-register-enrol-admin',
+      default: serviceId,
       env: 'BACKEND_API_CLIENT_ID'
     },
     sharedSecret: {
@@ -214,7 +223,7 @@ export const config = convict({
     clientId: {
       doc: 'Who this service is to epr-register-enrol-management-be: the x-cdp-client-id it sends, which management-be knows as Auth__AdminUiClientId.',
       format: String,
-      default: 'epr-register-enrol-admin',
+      default: serviceId,
       env: 'MANAGEMENT_API_CLIENT_ID'
     },
     sharedSecret: {
@@ -338,7 +347,7 @@ export const config = convict({
     name: {
       doc: 'Name of cookie that stores the user consent preference',
       format: String,
-      default: `${encodeURIComponent('epr-register-enrol-admin')}_policy`
+      default: `${encodeURIComponent(serviceId)}_policy`
     },
     policy: {
       clearInvalid: {
@@ -366,7 +375,7 @@ export const config = convict({
       ttl: {
         doc: 'Cookie time-to-live in milliseconds (1 year)',
         format: 'nat',
-        default: 1000 * 60 * 60 * 24 * 365
+        default: oneYearMs
       }
     }
   },

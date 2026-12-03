@@ -179,6 +179,8 @@ function checkedProcessingType(workItem, report) {
     report.error(
       'has a processing type that is neither reprocessor nor exporter (payload.wasteProcessingType)'
     )
+  } else {
+    // A reprocessor or an exporter: nothing to report.
   }
   return kind
 }

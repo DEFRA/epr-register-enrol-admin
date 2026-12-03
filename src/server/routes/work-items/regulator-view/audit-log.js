@@ -10,8 +10,8 @@
 //   entry" (ASSIGNEE_MISSING) in its summary and in a "Now assigned to" row
 //   that is always shown, where management-fe says "unknown user" and leaves
 //   the row out; isAssignmentWithoutAssignee lets regulatorView log it;
-// - the beads id in comments is named as management-fe's, as are its core/
-//   and routes/ layers;
+// - comments name no issue-tracker ids; management-fe's core/ and routes/
+//   layers are named as management-fe's;
 // - for SonarCloud (RA-792): summariseAuditEntry and detailRowsForAuditEntry
 //   look up a function for each action, each case's body, in place of a
 //   switch; an "assigned" entry's first two rows are one array, not two
@@ -69,7 +69,7 @@ import {
  * EXCEPT the routing/correction actions in `NO_SNAPSHOT_CONTEXT_ACTIONS`.
  *
  * The "State" row is special: it is per-entry, resolved from each entry's
- * OWN `stateId` (the work-item state as-of that event — management-fe's epr-rr9s) via the
+ * OWN `stateId` (the work-item state as-of that event) via the
  * optional `resolveStateDisplayName(stateId)` callback, NOT from the live
  * work-item state on the snapshot. Passing the live state onto every entry
  * was the historical-state bug this contract fixes.
@@ -241,7 +241,7 @@ const NO_SNAPSHOT_CONTEXT_ACTIONS = new Set([
 
 /**
  * Build the context-block "State" row for a single audit entry from that
- * entry's OWN `stateId` (management-fe's epr-rr9s): the work-item state as-of the event,
+ * entry's OWN `stateId`: the work-item state as-of the event,
  * resolved to a display name via the SAME state-definition machinery the
  * controller uses for the live state. Returns null when the row should be
  * omitted:

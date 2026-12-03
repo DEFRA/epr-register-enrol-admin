@@ -6,12 +6,10 @@
 //   where management-fe shows it as Pending;
 // - processingType(payload), which regulatorView reads, is added;
 // - a file's upload date that cannot be parsed throws (format-date.js);
-// - the beads ids in comments are named as management-fe's, as is
-//   recycling-operations.controller.js;
+// - comments name no issue-tracker ids; recycling-operations.controller.js
+//   is named as management-fe's;
 // - for SonarCloud (RA-792): buildSiteAddressLines reads the address with
-//   an optional chain, and the two comments that left work to management-fe's
-//   epr-ow16, which is closed, no longer do: the uploadedBy one names the
-//   Admin UI's beads epr-j3u4, the authority-to-issue one is kept as a note.
+//   an optional chain, and the two TODOs are plain notes.
 import { formatDateTimeGds } from '#/config/nunjucks/filters/format-date.js'
 import { formatSiteAddress, getSitePostcode } from './site-address.js'
 import { materialLabel } from './materials.js'
@@ -219,8 +217,8 @@ export function fileViewModel(file) {
     // The read is kept — unlike the speculative authority-to-issue reads
     // below, which were removed — because the template already renders the
     // two halves independently and an uploader name is a natural additive
-    // field. Dropping it if the producer confirms it will never emit one is
-    // the Admin UI's beads epr-j3u4.
+    // field. If the producer will never emit one, drop the read here and in
+    // management-fe.
     uploadedAt: file?.uploadedAt ? formatDateTimeGds(file.uploadedAt) : null,
     uploadedBy: file?.uploadedBy || null
   }
@@ -284,8 +282,8 @@ function authoriserEmail(authoriser) {
  * document replace — so a site stored in the weeks before it existed could
  * have had `true` written back permanently, and any submission freezes
  * whatever it read into the work-item payload, which is never re-derived.
- * A work item may therefore carry a `true` that is not true. Tracked as
- * management-fe's `epr-2uxy`; remediation, if any, is on the stored payloads, not here.
+ * A work item may therefore carry a `true` that is not true. Remediation, if
+ * any, is on the stored payloads, not here.
  *
  * Do NOT try to compensate for that in this file. The tempting heuristic —
  * "every site on this item is flagged, so probably none of them are" — would

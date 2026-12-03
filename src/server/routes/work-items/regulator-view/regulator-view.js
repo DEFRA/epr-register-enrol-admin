@@ -169,26 +169,19 @@ const problemReporter = (workItem, logger) => ({
 // the Admin UI does too, logging at warn every time. The follow-up is to
 // backfill wasteProcessingType on the work items stored without it, then
 // remove this default and its warning.
-const PROCESSING_TYPE_PROBLEMS = new Map([
-  [
-    'absent',
-    (report) =>
-      report.warn(
-        "has no processing type (payload.wasteProcessingType), so it is shown as a reprocessor's"
-      )
-  ],
-  [
-    'unrecognised',
-    (report) =>
-      report.error(
-        'has a processing type that is neither reprocessor nor exporter (payload.wasteProcessingType)'
-      )
-  ]
-])
-
 function checkedProcessingType(workItem, report) {
   const kind = processingType(workItem.payload)
-  PROCESSING_TYPE_PROBLEMS.get(kind)?.(report)
+  if (kind === 'absent') {
+    report.warn(
+      "has no processing type (payload.wasteProcessingType), so it is shown as a reprocessor's"
+    )
+  } else if (kind === 'unrecognised') {
+    report.error(
+      'has a processing type that is neither reprocessor nor exporter (payload.wasteProcessingType)'
+    )
+  } else {
+    // A reprocessor or an exporter: nothing to report.
+  }
   return kind
 }
 

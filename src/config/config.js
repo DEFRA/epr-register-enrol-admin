@@ -9,6 +9,11 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
 // This service's name to the backends it calls, and in its cookie names.
 const serviceId = 'epr-register-enrol-admin'
 
+// This service's client ID in epr-register-enrol-entra-stub (ADMIN_CLIENT_ID in
+// its src/server/common/clients.js). The same string as serviceId, but the
+// stub sets it, not this service.
+const stubClientId = 'epr-register-enrol-admin'
+
 const fourHoursMs = 14400000
 const oneYearMs = 31536000000 // 365 days
 const oneWeekMs = 604800000
@@ -159,7 +164,7 @@ export const config = convict({
     clientId: {
       doc: "This service's client ID in the provider. The default is the stub's client.",
       format: String,
-      default: serviceId,
+      default: stubClientId,
       env: 'ENTRA_CLIENT_ID'
     },
     clientSecret: {

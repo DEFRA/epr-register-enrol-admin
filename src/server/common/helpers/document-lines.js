@@ -19,8 +19,6 @@ const NUMBERED_ENUMS = {
   documentType: ['SamplingPlan', 'SupportingEvidence']
 }
 
-// A GUID stored as a standard UUID (BSON binary subtype 4), as its usual
-// 8-4-4-4-12 text.
 // Where the hyphens go in its 32 hex digits: after each of its first four
 // fields (RFC 9562), the last field running to the end.
 const AFTER_TIME_LOW = 8
@@ -34,6 +32,8 @@ const UUID_HYPHEN_OFFSETS = [
   AFTER_CLOCK_SEQ
 ]
 
+// A GUID stored as a standard UUID (BSON binary subtype 4), as its usual
+// 8-4-4-4-12 text.
 function uuid(base64) {
   const hex = Buffer.from(base64, 'base64').toString('hex')
   return UUID_HYPHEN_OFFSETS.reduceRight(

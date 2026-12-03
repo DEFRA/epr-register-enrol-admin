@@ -59,6 +59,12 @@ export function configProblems(config) {
     return upstreamProblems(config)
   }
 
+  return [...productionProblems(config), ...upstreamProblems(config)]
+}
+
+// The development defaults production must not run with, besides the
+// backends'.
+function productionProblems(config) {
   const defaults = (key) => config.default(key) === config.get(key)
   const problems = []
 
@@ -86,8 +92,7 @@ export function configProblems(config) {
   if (config.get('session.cache.engine') !== 'redis') {
     problems.push('SESSION_CACHE_ENGINE must be redis')
   }
-
-  return [...problems, ...upstreamProblems(config)]
+  return problems
 }
 
 /**

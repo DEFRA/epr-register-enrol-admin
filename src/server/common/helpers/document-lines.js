@@ -19,11 +19,24 @@ const NUMBERED_ENUMS = {
   documentType: ['SamplingPlan', 'SupportingEvidence']
 }
 
+// Where the hyphens go in its 32 hex digits: after each of its first four
+// fields (RFC 9562), the last field running to the end.
+const AFTER_TIME_LOW = 8
+const AFTER_TIME_MID = 12
+const AFTER_TIME_HIGH = 16
+const AFTER_CLOCK_SEQ = 20
+const UUID_HYPHEN_OFFSETS = [
+  AFTER_TIME_LOW,
+  AFTER_TIME_MID,
+  AFTER_TIME_HIGH,
+  AFTER_CLOCK_SEQ
+]
+
 // A GUID stored as a standard UUID (BSON binary subtype 4), as its usual
 // 8-4-4-4-12 text.
 function uuid(base64) {
   const hex = Buffer.from(base64, 'base64').toString('hex')
-  return [8, 12, 16, 20].reduceRight(
+  return UUID_HYPHEN_OFFSETS.reduceRight(
     (text, at) => `${text.slice(0, at)}-${text.slice(at)}`,
     hex
   )
@@ -54,7 +67,7 @@ function shellValue(value) {
     case '$binary':
       return inner.subType === '04'
         ? `UUID("${uuid(inner.base64)}")`
-        : `BinData(${parseInt(inner.subType, 16)}, "${inner.base64}")`
+        : `BinData(${Number.parseInt(inner.subType, 16)}, "${inner.base64}")`
     default:
       return undefined
   }
@@ -66,7 +79,7 @@ function shellValue(value) {
 // or leaves it to be shown as the object it is. links gives a string value a
 // link, by its field's dotted path (payload.operatorApplicationId); a value in
 // an array has no path.
-function lines(document, { numberedEnums, typedValue, links = {} }) {
+function linesOf(document, { numberedEnums, typedValue, links = {} }) {
   const enumName = (key, value) =>
     Number.isInteger(value) ? numberedEnums[key]?.[value] : undefined
   const lines = []
@@ -149,7 +162,7 @@ function lines(document, { numberedEnums, typedValue, links = {} }) {
  * @returns {{ indent: string, key?: string, text: string, type: string, enumName?: string, comma: boolean }[]}
  */
 export const documentLines = (document) =>
-  lines(document, { numberedEnums: NUMBERED_ENUMS, typedValue: shellValue })
+  linesOf(document, { numberedEnums: NUMBERED_ENUMS, typedValue: shellValue })
 
 /**
  * JSON as it was sent: RA-752 AC08's "formatted JSON". A work item stores
@@ -162,4 +175,4 @@ export const documentLines = (document) =>
  * @returns {{ indent: string, key?: string, text: string, type: string, href?: string, comma: boolean }[]}
  */
 export const jsonLines = (value, links = {}) =>
-  lines(value, { numberedEnums: {}, typedValue: () => undefined, links })
+  linesOf(value, { numberedEnums: {}, typedValue: () => undefined, links })

@@ -17,7 +17,7 @@ export function initCopyButtons() {
   )) {
     button.hidden = false
     button.addEventListener('click', async () => {
-      const isPageLink = button.hasAttribute('data-copy-page-link')
+      const isPageLink = 'copyPageLink' in button.dataset
       const value = isPageLink ? globalThis.location.href : button.dataset.copy
       try {
         await navigator.clipboard.writeText(value)

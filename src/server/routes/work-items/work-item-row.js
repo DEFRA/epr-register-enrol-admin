@@ -52,6 +52,9 @@ function assignee({ assignedToId, assignedToName }) {
   return assignedToId ? 'Name not recorded' : 'Unassigned'
 }
 
+// The Legacy column when the work item's state can't be checked against it.
+const NOT_CHECKED = 'Not checked'
+
 /**
  * The Legacy status column (AC12, AC13): the linked application's current status,
  * linked to its Record page, and whether it is what the work item's state is
@@ -73,8 +76,8 @@ function legacyColumn(item, { legacy, mappings }) {
   const mapping = mappings?.get(item.stateId)
   const check = {
     'not-pushed': () => ({ text: 'State not pushed' }),
-    unavailable: () => ({ text: 'Not checked' }),
-    unknown: () => ({ text: 'Not checked' }),
+    unavailable: () => ({ text: NOT_CHECKED }),
+    unknown: () => ({ text: NOT_CHECKED }),
     pushed: ({ expected }) =>
       expected === found.applicationStatus
         ? { text: 'Matches' }
@@ -87,7 +90,7 @@ function legacyColumn(item, { legacy, mappings }) {
   return {
     status,
     href,
-    ...(mapping ? check[mapping.outcome](mapping) : { text: 'Not checked' })
+    ...(mapping ? check[mapping.outcome](mapping) : { text: NOT_CHECKED })
   }
 }
 

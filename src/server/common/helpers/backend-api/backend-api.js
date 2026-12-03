@@ -187,7 +187,7 @@ export async function getCaseManagementStatusMapping(logger) {
  * endpoints refuse a parameter they don't take.
  *
  * @param {{ filters: { name: string }[] }} recordType
- * @param {{ q?: string, searchFields: string[] } & Record<string, unknown>} criteria
+ * @param {{ q?: string, searchFields: string[] } & Record<string, string | number | string[]>} criteria
  * @returns {URLSearchParams}
  */
 export function searchParams(recordType, { q, searchFields, ...filters }) {
@@ -197,14 +197,18 @@ export function searchParams(recordType, { q, searchFields, ...filters }) {
   }
   searchFields.forEach((field) => params.append('searchFields', field))
   for (const { name } of recordType.filters) {
-    const value = filters[name]
-    if (Array.isArray(value)) {
-      value.forEach((v) => params.append(name, v))
-    } else if (value) {
-      params.append(name, String(value))
-    }
+    filterValues(filters[name]).forEach((value) => params.append(name, value))
   }
   return params
+}
+
+// A filter's values to send: a list filter's, or a one-value filter's value
+// when it has one.
+function filterValues(value) {
+  if (Array.isArray(value)) {
+    return value
+  }
+  return value ? [value] : []
 }
 
 /**

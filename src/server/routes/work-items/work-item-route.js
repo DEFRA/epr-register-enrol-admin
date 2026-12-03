@@ -44,11 +44,11 @@ const pageCrumbs = (id) => [
   { text: `${id.slice(0, 8)}…` }
 ]
 
+// Every response this page gives holds or names a work item, so none is kept.
+const noStore = (response) => response.header('cache-control', 'no-store')
+
 const notFoundPage = (h, view, model) =>
-  h
-    .view(view, model)
-    .code(statusCodes.notFound)
-    .header('cache-control', 'no-store')
+  noStore(h.view(view, model).code(statusCodes.notFound))
 
 // AC04: a work item that does not exist, or an ID that couldn't be one.
 const notFound = (h, id) =>
@@ -110,7 +110,8 @@ function notesHref(id, tab, show) {
     ...(tab && { tab }),
     ...(show && { notes: 'show' })
   }).toString()
-  return `${workItemHref(id)}${query ? `?${query}` : ''}#document`
+  const search = query ? `?${query}` : ''
+  return `${workItemHref(id)}${search}#document`
 }
 
 // The Regulator view runs management-fe's view code over whatever the work
@@ -126,6 +127,114 @@ function regulatorViewOrFailure(args, logger) {
     )
     return { failed: true }
   }
+}
+
+// The work item page, with a banner for each part that is unavailable.
+const workItemPage = (h, id, model, unavailable) =>
+  noStore(
+    h.view('work-items/work-item', {
+      pageTitle: id,
+      heading: id,
+      breadcrumbs: pageCrumbs(id),
+      unavailable: unavailable.map((name) => UNAVAILABLE[name]),
+      ...model
+    })
+  )
+
+const stateNamesOf = (states) =>
+  new Map(states.ok ? states.states.map((s) => [s.id, s.displayName]) : [])
+
+// The work item's document, its ID linked to this page and its operator
+// application ID to the application's Record page, when Legacy has one.
+const documentLines = (workItem, id, applicationHref) =>
+  jsonLines(workItem, {
+    id: workItemHref(id),
+    ...(applicationHref && {
+      'payload.operatorApplicationId': applicationHref
+    })
+  })
+
+// The Regulator view of a type the Admin UI knows; a type it doesn't know has
+// only a notice (coreDetails logs the type at error). `visible` is the work
+// item as stored, less any hidden notes, unmasked: the site address parts that
+// only repeat another part are found on the stored values, as masked ones can
+// collide, and dropped before masking.
+function regulatorFor(type, { visible, stateNames, priorYear, tab }, logger) {
+  if (!type) {
+    return { typeUnsupported: true }
+  }
+  return regulatorViewOrFailure(
+    {
+      workItem: maskPersonalData(withoutRepeatedAddressParts(visible)),
+      stateNames,
+      priorYear: priorYear.priorYear && maskPersonalData(priorYear.priorYear),
+      tab
+    },
+    logger
+  )
+}
+
+const failures = ({ states, priorYear, legacy }) =>
+  [
+    !states.ok && 'states',
+    !priorYear.ok && 'priorYear',
+    !legacy.ok && 'legacy'
+  ].filter(Boolean)
+
+// The page of a work item management-be has, asked for by its own ID.
+async function shownWorkItem(request, h, { stored, states, audit }) {
+  const { id } = stored
+  const { user } = request.auth.credentials
+  const { logger } = request
+
+  // Notes are hidden whole until the user asks to see them, and that is
+  // audited. Masked here, before anything reaches the view (AGENTS.md,
+  // AC10), the notes too when shown.
+  const showNotes = request.query.notes === 'show'
+  const visible = showNotes ? stored : hideNotes(stored)
+  const workItem = maskPersonalData(visible)
+  // A type the Admin UI doesn't know has no Regulator view, only a notice
+  // (coreDetails logs the type at error), so it has no tabs to check.
+  const type = getWorkItemType(workItem.typeId)
+  const tab = request.query.tab ?? APPLICATION_SUMMARY_TAB_KEY
+  if (type && !type.caseTabs.includes(tab)) {
+    audit('tab-not-found')
+    return tabNotFound(h, id)
+  }
+  audit('found')
+  if (showNotes) {
+    auditReveal(NOTES_AUDIT, user, { workItemId: id })
+  }
+
+  const stateNames = stateNamesOf(states)
+  const [priorYear, legacy] = await Promise.all([
+    priorYearFor(workItem, tab, user, logger),
+    legacyApplicationFor(workItem, logger)
+  ])
+
+  return workItemPage(
+    h,
+    id,
+    {
+      typeId: workItem.typeId,
+      details: coreDetails(
+        workItem,
+        { stateNames, applicationHref: legacy.href },
+        logger
+      ),
+      lines: documentLines(workItem, id, legacy.href),
+      notes: {
+        shown: showNotes,
+        href: notesHref(id, request.query.tab, !showNotes)
+      },
+      regulator: regulatorFor(
+        type,
+        { visible, stateNames, priorYear, tab },
+        logger
+      )
+    },
+    failures({ states, priorYear, legacy })
+  )
 }
 
 export const workItemRoute = {
@@ -151,100 +260,22 @@ export const workItemRoute = {
       getReAccreditationStates(user, logger)
     ])
 
-    const page = (model, unavailable) =>
-      h
-        .view('work-items/work-item', {
-          pageTitle: id,
-          heading: id,
-          breadcrumbs: pageCrumbs(id),
-          unavailable: unavailable.map((name) => UNAVAILABLE[name]),
-          ...model
-        })
-        .header('cache-control', 'no-store')
-
     if (result.notFound) {
       audit('not-found')
       return notFound(h, id)
     }
     if (!result.ok) {
       audit('unavailable')
-      return page({}, ['workItem'])
+      return workItemPage(h, id, {}, ['workItem'])
     }
     // management-be finds a work item by a GUID written another way too
     // (upper case, braced); the page, its links and its audit use the work
     // item's own ID. The view is audited once, on the page redirected to.
     if (result.workItem.id !== id) {
-      return h
-        .redirect(`${workItemHref(result.workItem.id)}${request.url.search}`)
-        .header('cache-control', 'no-store')
+      return noStore(
+        h.redirect(`${workItemHref(result.workItem.id)}${request.url.search}`)
+      )
     }
-
-    // Notes are hidden whole until the user asks to see them, and that is
-    // audited. Masked here, before anything reaches the view (AGENTS.md,
-    // AC10), the notes too when shown.
-    const showNotes = request.query.notes === 'show'
-    const stored = showNotes ? result.workItem : hideNotes(result.workItem)
-    const workItem = maskPersonalData(stored)
-    // A type the Admin UI doesn't know has no Regulator view, only a notice
-    // (coreDetails logs the type at error), so it has no tabs to check.
-    const type = getWorkItemType(workItem.typeId)
-    const tab = request.query.tab ?? APPLICATION_SUMMARY_TAB_KEY
-    if (type && !type.caseTabs.includes(tab)) {
-      audit('tab-not-found')
-      return tabNotFound(h, id)
-    }
-    audit('found')
-    if (showNotes) {
-      auditReveal(NOTES_AUDIT, user, { workItemId: id })
-    }
-
-    const stateNames = new Map(
-      states.ok ? states.states.map((s) => [s.id, s.displayName]) : []
-    )
-    const [priorYear, legacy] = await Promise.all([
-      priorYearFor(workItem, tab, user, logger),
-      legacyApplicationFor(workItem, logger)
-    ])
-
-    return page(
-      {
-        typeId: workItem.typeId,
-        details: coreDetails(
-          workItem,
-          { stateNames, applicationHref: legacy.href },
-          logger
-        ),
-        lines: jsonLines(workItem, {
-          id: workItemHref(id),
-          ...(legacy.href && {
-            'payload.operatorApplicationId': legacy.href
-          })
-        }),
-        notes: {
-          shown: showNotes,
-          href: notesHref(id, request.query.tab, !showNotes)
-        },
-        regulator: type
-          ? regulatorViewOrFailure(
-              {
-                // The site address parts that only repeat another part are
-                // found on the stored values, as masked ones can collide, and
-                // dropped before masking.
-                workItem: maskPersonalData(withoutRepeatedAddressParts(stored)),
-                stateNames,
-                priorYear:
-                  priorYear.priorYear && maskPersonalData(priorYear.priorYear),
-                tab
-              },
-              logger
-            )
-          : { typeUnsupported: true }
-      },
-      [
-        !states.ok && 'states',
-        !priorYear.ok && 'priorYear',
-        !legacy.ok && 'legacy'
-      ].filter(Boolean)
-    )
+    return shownWorkItem(request, h, { stored: result.workItem, states, audit })
   }
 }

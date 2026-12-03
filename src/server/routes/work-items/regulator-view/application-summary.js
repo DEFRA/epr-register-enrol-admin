@@ -6,8 +6,12 @@
 //   where management-fe shows it as Pending;
 // - processingType(payload), which regulatorView reads, is added;
 // - a file's upload date that cannot be parsed throws (format-date.js);
-// - the beads ids in comments are named as management-fe's, as is
-//   recycling-operations.controller.js.
+// - comments name no issue-tracker ids; recycling-operations.controller.js
+//   is named as management-fe's;
+// - buildSiteAddressLines and overseasSiteAddressLines compare no address
+//   parts: a part that only repeats another is dropped before masking
+//   (repeated-address-parts.js), as masked parts can collide;
+// - for SonarCloud (RA-792): the two TODOs are plain notes.
 import { formatDateTimeGds } from '#/config/nunjucks/filters/format-date.js'
 import { formatSiteAddress, getSitePostcode } from './site-address.js'
 import { materialLabel } from './materials.js'
@@ -217,8 +221,8 @@ export function fileViewModel(file) {
     // The read is kept — unlike the speculative authority-to-issue reads
     // below, which were removed — because the template already renders the
     // two halves independently and an uploader name is a natural additive
-    // field. TODO(management-fe's epr-ow16): drop this if the producer confirms it will
-    // never emit one.
+    // field. If the producer will never emit one, drop the read here and in
+    // management-fe.
     uploadedAt: file?.uploadedAt ? formatDateTimeGds(file.uploadedAt) : null,
     uploadedBy: file?.uploadedBy || null
   }
@@ -282,8 +286,8 @@ function authoriserEmail(authoriser) {
  * document replace — so a site stored in the weeks before it existed could
  * have had `true` written back permanently, and any submission freezes
  * whatever it read into the work-item payload, which is never re-derived.
- * A work item may therefore carry a `true` that is not true. Tracked as
- * management-fe's `epr-2uxy`; remediation, if any, is on the stored payloads, not here.
+ * A work item may therefore carry a `true` that is not true. Remediation, if
+ * any, is on the stored payloads, not here.
  *
  * Do NOT try to compensate for that in this file. The tempting heuristic —
  * "every site on this item is flagged, so probably none of them are" — would
@@ -601,7 +605,7 @@ export function buildOverseasSite(site) {
 /**
  * Resolve "Authority to issue" (AC02 item 6, RA-292 AC03).
  *
- * TODO(management-fe's epr-ow16): there is no separate authority-to-issue field on the wire.
+ * There is no separate authority-to-issue field on the wire.
  * `HttpCaseWorkingApiAdapter.BuildPayload` emits `prns` as exactly
  * `{ plannedTonnageBand, authorisers[] }`, so the PRN authorisers ARE the
  * people holding authority to issue, and AC02's items 5 and 6 necessarily

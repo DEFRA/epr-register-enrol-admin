@@ -1,3 +1,5 @@
+import { TAG_COLOURS } from './tag-colours.js'
+
 /**
  * How a Legacy accreditation application is shown, wherever it is shown (the
  * search results and the Record page), so the two pages always agree.
@@ -9,20 +11,20 @@ export const RECORD_PATH = '/accreditation-applications'
 // The Legacy ApplicationStatus values, in the order an application moves
 // through them, with the GOV.UK tag colour each is shown in.
 export const STATUSES = [
-  { value: 'Saved', text: 'Saved', classes: 'govuk-tag--grey' },
-  { value: 'Started', text: 'Started', classes: 'govuk-tag--light-blue' },
-  { value: 'Submitted', text: 'Submitted', classes: 'govuk-tag--blue' },
-  { value: 'DulyMade', text: 'Duly made', classes: 'govuk-tag--turquoise' },
-  { value: 'Queried', text: 'Queried', classes: 'govuk-tag--orange' },
-  { value: 'Updated', text: 'Updated', classes: 'govuk-tag--yellow' },
+  { value: 'Saved', text: 'Saved', classes: TAG_COLOURS.grey },
+  { value: 'Started', text: 'Started', classes: TAG_COLOURS.lightBlue },
+  { value: 'Submitted', text: 'Submitted', classes: TAG_COLOURS.blue },
+  { value: 'DulyMade', text: 'Duly made', classes: TAG_COLOURS.turquoise },
+  { value: 'Queried', text: 'Queried', classes: TAG_COLOURS.orange },
+  { value: 'Updated', text: 'Updated', classes: TAG_COLOURS.yellow },
   {
     value: 'AwaitingDecision',
     text: 'Awaiting decision',
-    classes: 'govuk-tag--purple'
+    classes: TAG_COLOURS.purple
   },
-  { value: 'Approved', text: 'Approved', classes: 'govuk-tag--green' },
-  { value: 'Rejected', text: 'Rejected', classes: 'govuk-tag--red' },
-  { value: 'Withdrawn', text: 'Withdrawn', classes: 'govuk-tag--grey' }
+  { value: 'Approved', text: 'Approved', classes: TAG_COLOURS.green },
+  { value: 'Rejected', text: 'Rejected', classes: TAG_COLOURS.red },
+  { value: 'Withdrawn', text: 'Withdrawn', classes: TAG_COLOURS.grey }
 ]
 
 /**
@@ -35,7 +37,7 @@ export const STATUSES = [
 export function statusTag(value) {
   const { text, classes } = STATUSES.find(
     (status) => status.value === value
-  ) ?? { text: value, classes: 'govuk-tag--grey' }
+  ) ?? { text: value, classes: TAG_COLOURS.grey }
   return { text, classes }
 }
 

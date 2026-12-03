@@ -1185,6 +1185,31 @@ describe('Viewing a case management work item', () => {
       )
     })
 
+    // Masked, "HG1 4AB" and "HG2 4XY" are both "H** 4**": the postcode is
+    // compared with the address on the stored values, so it still shows.
+    test('shows a site postcode the address does not hold, however alike they mask (review round 3)', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              {},
+              {
+                siteAddress: '1 Mill Lane, Harrogate HG1 4AB',
+                siteAddressPostcode: 'HG2 4XY'
+              }
+            )
+          )
+      })
+
+      const { $ } = await get(`${PAGE}?tab=additional-information`)
+
+      expect(summaryRows($, 'additional-information')).toContainEqual([
+        'Location',
+        '1 M*** L***, H******** H** 4**, H** 4**'
+      ])
+      expect($('main').text()).not.toMatch(/Mill|Harrogate|HG[12]/)
+    })
+
     test('shows Additional information as Case management does, with the registered name, contact and address masked (RA-754 AC11)', async () => {
       useFakeWorkItem()
 
@@ -1204,7 +1229,8 @@ describe('Viewing a case management work item', () => {
     })
 
     // A site's flat address is de-duplicated against its structured parts on
-    // the masked values, so each part shows once, masked, the country last.
+    // the stored values, before masking, so each part shows once, masked, the
+    // country last, and two different parts that mask alike both show.
     test.each([
       [
         'a flat address repeating the town: the town once',
@@ -1229,6 +1255,11 @@ describe('Viewing a case management work item', () => {
           townOrCity: 'Rotterdam'
         },
         '1 M*** S*, U*** 2, R********, Netherlands'
+      ],
+      [
+        'a flat address and a different structured part that masks alike: both (review round 3)',
+        { siteAddress: 'Dock 12, Rotterdam', addressLine2: 'Dock 15' },
+        'D*** 1*, R********, D*** 1*, Netherlands'
       ]
     ])(
       "shows an overseas site's address masked, the country last, from %s (RA-754 AC11)",
@@ -1259,7 +1290,10 @@ describe('Viewing a case management work item', () => {
 
         expect(text($, '[data-testid="overseas-site-address"]')).toBe(shown)
         expect($('[data-testid="regulator-view"]').text()).not.toMatch(
-          /Main|Rotterdam|Unit 2/
+          /Main|Rotterdam|Unit 2|Dock 1/
+        )
+        expect($('[data-testid="document"]').text()).not.toMatch(
+          /Main|Rotterdam|Unit 2|Dock 1/
         )
       }
     )

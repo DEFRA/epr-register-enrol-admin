@@ -20,10 +20,10 @@
  */
 
 // An address, or a part of one: personal wherever it is, and masked keeping
-// its commas, so a masked address still splits into the same parts and each
-// masked part equals the same part masked on its own. The Regulator view
-// de-duplicates a site's flat address against its structured parts on the
-// masked values (overseasSiteAddressLines, buildSiteAddressLines).
+// its commas, so a masked address still shows its parts. Masked values can
+// collide ("Dock 12" and "Dock 15" are both "D*** 1*"), so nothing compares
+// them: the Regulator view drops a repeated address part before masking
+// (work-items/regulator-view/repeated-address-parts.js).
 const ADDRESS_FIELDS = [
   // StoredPostalAddress (:1439) and the fields that hold one (:1533
   // registration, :1547 overseas site, :1563 and :1565 organisation).

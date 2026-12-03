@@ -11,6 +11,7 @@ import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { APPLICATION_SUMMARY_TAB_KEY } from './regulator-view/case-header.js'
 import { regulatorView } from './regulator-view/regulator-view.js'
+import { withoutRepeatedAddressParts } from './regulator-view/repeated-address-parts.js'
 import { getWorkItemType } from './regulator-view/work-item-types.js'
 import {
   RE_ACCREDITATION,
@@ -182,9 +183,8 @@ export const workItemRoute = {
     // audited. Masked here, before anything reaches the view (AGENTS.md,
     // AC10), the notes too when shown.
     const showNotes = request.query.notes === 'show'
-    const workItem = maskPersonalData(
-      showNotes ? result.workItem : hideNotes(result.workItem)
-    )
+    const stored = showNotes ? result.workItem : hideNotes(result.workItem)
+    const workItem = maskPersonalData(stored)
     // A type the Admin UI doesn't know has no Regulator view, only a notice
     // (coreDetails logs the type at error), so it has no tabs to check.
     const type = getWorkItemType(workItem.typeId)
@@ -227,7 +227,10 @@ export const workItemRoute = {
         regulator: type
           ? regulatorViewOrFailure(
               {
-                workItem,
+                // The site address parts that only repeat another part are
+                // found on the stored values, as masked ones can collide, and
+                // dropped before masking.
+                workItem: maskPersonalData(withoutRepeatedAddressParts(stored)),
                 stateNames,
                 priorYear:
                   priorYear.priorYear && maskPersonalData(priorYear.priorYear),

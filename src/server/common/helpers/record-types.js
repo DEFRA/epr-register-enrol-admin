@@ -11,10 +11,25 @@ import {
   statusTag
 } from './legacy-application.js'
 import { maskName } from './mask-personal-data.js'
+import { PAYMENTS } from './payment-record-type.js'
 import { TAG_COLOURS } from './tag-colours.js'
+import {
+  NOT_HELD,
+  REGISTRATION_NUMBER,
+  STATUS,
+  held,
+  option,
+  searchFields,
+  searchHint,
+  statusCell
+} from './record-type-helpers.js'
 import { ukDateTime } from './uk-date-time.js'
 
-const REGISTRATION_NUMBER = 'Registration number'
+export { held, statusCell }
+export { PAYMENTS_TYPE } from './payment-record-type.js'
+
+// Shown in a Legacy row for a value the application has none of.
+const NONE = 'None'
 
 /**
  * The records the search page (/search) finds, one entry per record type:
@@ -42,47 +57,6 @@ export const operatorJourneyRecordHref = (type, id, version) =>
   `/operator-journey/${type.value}/${encodeURIComponent(id)}${
     version === undefined ? '' : `?version=${version}`
   }`
-
-// Shown for a value the backend holds none of: an organisation name or number
-// ReEx left unset, or a payment's offline channel or its applications.
-const NOT_HELD = 'Not held'
-
-const option = (value, text = value) => ({ value, text })
-
-// The fields a search box can search, as the form lists them and as its hint
-// names them. On an Operator journey type `id` is matched exactly, the rest as
-// contains.
-const SEARCH_FIELDS = Object.fromEntries(
-  [
-    ['id', 'ID'],
-    ['accreditationNumber', 'Accreditation number'],
-    ['applicationReference', 'Application reference'],
-    ['registrationNumber', REGISTRATION_NUMBER],
-    ['orsId', 'ORS ID', 'ORS ID'],
-    ['organisationNumber', 'Organisation number'],
-    ['organisationName', 'Organisation name'],
-    ['paymentReference', 'Payment reference'],
-    ['submissionReference', 'Submission reference'],
-    ['organisation', 'Organisation ID'],
-    ['govUkPayPaymentId', 'GOV.UK Pay payment ID', 'GOV.UK Pay payment ID']
-  ].map(([value, text, hint = text.toLowerCase()]) => [
-    value,
-    { value, text, hint }
-  ])
-)
-
-const searchFields = (...names) => names.map((name) => SEARCH_FIELDS[name])
-
-// The hint under an Operator journey search box, from the fields it searches:
-// "The exact ID, or all or part of accreditation number, ... or organisation
-// name". Every such type searches its ID and at least two other fields.
-function searchHint(fields) {
-  const parts = fields
-    .filter(({ value }) => value !== 'id')
-    .map(({ hint }) => hint)
-  const last = parts.pop()
-  return `The exact ID, or all or part of ${parts.join(', ')} or ${last}`
-}
 
 const NATIONS = ['England', 'NorthernIreland', 'Scotland', 'Wales'].map(
   (value) => option(value, nationName(value))
@@ -123,7 +97,6 @@ const offeredYears = () => ({
 })
 
 // A type's status filter, which offers that type's own statuses.
-const STATUS = { name: 'status', heading: 'Status' }
 
 const yearFilter = (heading) => ({
   name: 'year',
@@ -237,7 +210,7 @@ const LEGACY = {
         text:
           mostSpecificReference(application) ||
           application.applicationId ||
-          'None',
+          NONE,
         href: legacyRecordHref(application),
         classes: 'app-results__ref-cell'
       },
@@ -249,43 +222,24 @@ const LEGACY = {
         hint: application.orgId || 'No number'
       },
       {
-        text: application.registrationReference || 'None',
+        text: application.registrationReference || NONE,
         classes: 'app-results__reference'
       },
       {
-        text: application.materialType || 'None',
+        text: application.materialType || NONE,
         hint: [applicationType(application), nationName(application.nation)]
           .filter(Boolean)
           .join(' · ')
       },
-      { text: application.year || 'None' },
+      { text: application.year || NONE },
       {
-        text: updated?.date ?? 'None',
+        text: updated?.date ?? NONE,
         hint: updated?.time,
         classes: 'app-results__updated'
       }
     ]
   },
   itemSchema: Joi.object()
-}
-
-/**
- * A row's Status cell: the status's own words and colour, or, for one the
- * record type doesn't know, the value as stored in grey, as Legacy's
- * statusTag does, logged at Error with the record type and ID so it is
- * noticed. The search carries on (Tom's decision, RA-753: "Show as stored +
- * log").
- */
-export function statusCell(type, item, logger) {
-  const known = type.statuses.find(({ value }) => value === item.status)
-  if (known) {
-    return { tag: { text: known.text, classes: known.classes } }
-  }
-  logger.error(
-    { record: { type: type.value, id: item.id }, status: item.status },
-    `epr-register-enrol-backend GET ${type.path} returned a status this page does not know`
-  )
-  return { tag: { text: item.status, classes: TAG_COLOURS.grey } }
 }
 
 // What the backend always sends with an Operator journey item, and the
@@ -319,10 +273,6 @@ function itemSchema({ statuses, reference }) {
 
 const fieldOf = (item, field) =>
   field.split('.').reduce((value, key) => value[key], item)
-
-// A value as held: null for null, or for a string that is blank.
-export const held = (value) =>
-  typeof value === 'string' && value.trim() === '' ? null : value
 
 // An Operator journey type, from what makes it different. One results row
 // (AC09, AC10) is its reference, or its ID when it has none yet (as the
@@ -389,179 +339,6 @@ function operatorJourneyType({
     ]
   }
   return type
-}
-
-// RA-600: a payment's status words and colours, as the backend stores them.
-const PAYMENT_STATUSES = [
-  { value: 'Created', text: 'Created', classes: 'govuk-tag--blue' },
-  { value: 'InProgress', text: 'In progress', classes: 'govuk-tag--blue' },
-  { value: 'Succeeded', text: 'Succeeded', classes: 'govuk-tag--green' },
-  { value: 'Received', text: 'Received', classes: 'govuk-tag--green' },
-  { value: 'Declined', text: 'Declined', classes: 'govuk-tag--red' },
-  { value: 'Expired', text: 'Expired', classes: 'govuk-tag--orange' },
-  {
-    value: 'CancelledByUser',
-    text: 'Cancelled by user',
-    classes: 'govuk-tag--grey'
-  },
-  {
-    value: 'CancelledByService',
-    text: 'Cancelled by service',
-    classes: 'govuk-tag--grey'
-  },
-  { value: 'Error', text: 'Error', classes: 'govuk-tag--red' },
-  { value: 'Unknown', text: 'Unknown', classes: 'govuk-tag--yellow' }
-]
-
-const pounds = (pence) =>
-  new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(
-    pence / 100
-  )
-
-// How an offline payment was made, in words, for each channel the backend
-// stores. A channel not listed here is shown as stored.
-const OFFLINE_CHANNELS = { BankTransfer: 'Bank transfer' }
-
-const offlineChannel = (channel) =>
-  channel ? (OFFLINE_CHANNELS[channel] ?? channel) : NOT_HELD
-
-// The submission reference, and a warning when Case Management refused the
-// card payment for any of the applications: its work item is still unpaid
-// there and someone must mark it paid by hand.
-const applicationsHint = (item) =>
-  [
-    item.submissionReference,
-    item.applications.some((a) => a.caseManagementRejectedAt)
-      ? 'Not recorded in Case Management'
-      : null
-  ]
-    .filter(Boolean)
-    .join(' · ') || undefined
-
-// The payments record type's value, as /search?type= and the navigation have it.
-export const PAYMENTS_TYPE = 'payments'
-
-/**
- * RA-600: the payments epr-register-enrol-backend has recorded: GOV.UK Pay
- * card attempts and offline payments recorded when an application was duly
- * made. One row is the payment, its method, status, amount, the applications
- * it covers and when it was made. No card or personal data reaches the page:
- * the backend's rows carry none.
- *
- * @type {RecordType}
- */
-const PAYMENTS = {
-  value: PAYMENTS_TYPE,
-  text: 'Payments',
-  inUrl: true,
-  title: 'Search payments',
-  noun: { one: 'payment', many: 'payments' },
-  counted: { one: 'payment', many: 'payments' },
-  path: '/admin/payments',
-  auditAction: 'search-payments',
-  unavailable: 'Payments are unavailable right now.',
-  noResults: 'No payments found',
-  orderHint: 'Most recent first',
-  searchLabel: 'Search payments',
-  searchHint:
-    'The exact payment ID, organisation ID or GOV.UK Pay payment ID, or all or part of a payment, application or submission reference',
-  searchFieldsHint: 'Leave them all unticked to search them all.',
-  searchFields: searchFields(
-    'id',
-    'paymentReference',
-    'applicationReference',
-    'submissionReference',
-    'organisation',
-    'govUkPayPaymentId'
-  ),
-  statuses: PAYMENT_STATUSES,
-  filters: [
-    {
-      name: 'method',
-      heading: 'Method',
-      options: [option('GovUkPay', 'GOV.UK Pay'), option('Offline', 'Offline')]
-    },
-    { ...STATUS, options: PAYMENT_STATUSES },
-    {
-      name: 'regulator',
-      heading: 'Regulator',
-      options: [
-        option('EA', 'Environment Agency'),
-        option('NRW', 'Natural Resources Wales'),
-        option('Other')
-      ]
-    },
-    {
-      name: 'paid',
-      heading: 'Paid',
-      options: [option('true', 'Paid'), option('false', 'Not paid')]
-    }
-  ],
-  columns: [
-    'Payment',
-    'Status',
-    'Amount',
-    'Applications',
-    'Organisation',
-    'Created'
-  ],
-  row(item, logger) {
-    const created = ukDateTime(item.createdAt)
-    const method =
-      item.method === 'GovUkPay'
-        ? `GOV.UK Pay · attempt ${item.attempt}`
-        : `Offline · ${offlineChannel(item.offlineChannel)}`
-    return [
-      {
-        text: held(item.paymentReference) ?? item.paymentId,
-        hint: method,
-        classes: 'app-results__ref-cell'
-      },
-      statusCell(PAYMENTS, { ...item, id: item.paymentId }, logger),
-      {
-        text: pounds(item.paidAmountPence ?? item.amountPence),
-        hint: item.regulatorCode
-      },
-      {
-        text:
-          item.applications
-            .map(
-              (a) => held(a.applicationReference) ?? held(a.label) ?? NOT_HELD
-            )
-            .join(', ') || NOT_HELD,
-        hint: applicationsHint(item)
-      },
-      { text: item.organisationId },
-      {
-        text: created.date,
-        hint: created.time,
-        classes: 'app-results__updated'
-      }
-    ]
-  },
-  itemSchema: Joi.object({
-    paymentId: Joi.string().required(),
-    organisationId: Joi.string().required(),
-    method: Joi.string().required(),
-    status: Joi.string().required(),
-    amountPence: Joi.number().integer().required(),
-    paidAmountPence: Joi.number().integer().allow(null),
-    paymentReference: Joi.string().allow(null, ''),
-    submissionReference: Joi.string().allow(null, ''),
-    regulatorCode: Joi.string().required(),
-    attempt: Joi.number().integer().required(),
-    offlineChannel: Joi.string().allow(null),
-    createdAt: Joi.string().isoDate().required(),
-    applications: Joi.array()
-      .items(
-        Joi.object({
-          applicationReference: Joi.string().allow(null, ''),
-          label: Joi.string().allow(null, ''),
-          caseManagementRejectedAt: Joi.string().isoDate().allow(null)
-        }).unknown(true)
-      )
-      .required()
-  }).unknown(true)
 }
 
 /** @type {RecordType[]} */

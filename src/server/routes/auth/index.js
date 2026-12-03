@@ -22,6 +22,12 @@ import {
 } from '#/server/common/helpers/auth/user-session.js'
 
 const PENDING_SIGN_IN = 'pendingSignIn'
+
+// RA-857: leeway for Entra ID's clock running behind ours when comparing
+// auth_time with the idle timeout. A silent SSO re-sign-in carries an
+// auth_time at least session.idleTimeoutMs old (20 minutes by default), so
+// the leeway can't let one through while the idle timeout is longer than it.
+const AUTH_TIME_CLOCK_SKEW_MS = 300000 // 5 minutes
 const LANDING_PAGE = '/search'
 
 const returnToQuery = {
@@ -85,10 +91,10 @@ const startSignIn = {
       nonce,
       // RA-857: after an idle timeout the user enters their credentials
       // again, rather than being let straight back in by the provider's own
-      // session. Entra ID's ID tokens carry no auth_time claim to check
-      // afterwards, so prompt=login is the protection: it "forces the user to
-      // enter their credentials on that request, negating single-sign on"
+      // session: prompt=login "forces the user to enter their credentials on
+      // that request, negating single-sign on"
       // (https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow).
+      // The callback checks auth_time as a backstop.
       ...(reauthRequiredAt(request.yar) && { prompt: 'login' })
     })
     return h.redirect(url.href)
@@ -103,8 +109,11 @@ const callback = {
   async handler(request, h) {
     const pending = request.yar.get(PENDING_SIGN_IN)
     request.yar.clear(PENDING_SIGN_IN)
+    // RA-857: read before startUserSession starts a new session without it.
+    const reauthRequiredSince = reauthRequiredAt(request.yar)
 
     let session
+    let authTime
     try {
       if (!pending) {
         throw new Error('no sign-in in progress')
@@ -123,6 +132,7 @@ const callback = {
         }
       )
       session = sessionFromTokens(tokens)
+      authTime = tokens.claims().auth_time
     } catch (error) {
       // error.error is the provider's OAuth error code, such as access_denied
       // or invalid_grant; openid-client's message is the same for all of them.
@@ -139,8 +149,40 @@ const callback = {
       }).code(statusCodes.unauthorized)
     }
 
-    // RA-857: also clears reauthRequiredAt and the last request time, so
-    // the new session's idle timeout starts afresh.
+    // RA-857: after an idle timeout the provider should have asked for
+    // credentials again (prompt=login). Refuse a sign-in made before the
+    // session went idle, with the sign-in page rather than a redirect, which
+    // would loop if the provider ignored the prompt. auth_time is an optional
+    // claim each environment's app registration must add (Token
+    // configuration); until it does, the sign-in is let in with a warning.
+    // https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference
+    const hasAuthTime = typeof authTime === 'number'
+
+    if (reauthRequiredSince && !hasAuthTime) {
+      request.logger.warn(
+        `Sign-in after an idle timeout for user ${session.user.id} has no auth_time, so re-authentication cannot be confirmed`
+      )
+    }
+
+    if (
+      reauthRequiredSince &&
+      hasAuthTime &&
+      authTime * 1000 < reauthRequiredSince - AUTH_TIME_CLOCK_SKEW_MS
+    ) {
+      request.logger.warn(
+        `Sign-in failed: user ${session.user.id} did not sign in again after an idle timeout`
+      )
+      auditAccess('sign-in-failed', session.user, {
+        reason: 'not-reauthenticated'
+      })
+      return signInPage(h, {
+        returnTo: pending.returnTo,
+        error: 'We could not sign you in. Try again.'
+      }).code(statusCodes.unauthorized)
+    }
+
+    // Also clears reauthRequiredAt and the last request time, so the new
+    // session's idle timeout starts afresh.
     startUserSession(request, session)
     // A user without the role still gets a session, so the access-denied
     // page can say who they are signed in as and offer to sign out.

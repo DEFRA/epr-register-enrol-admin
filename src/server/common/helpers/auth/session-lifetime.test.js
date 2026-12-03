@@ -10,6 +10,8 @@ import {
   vi
 } from 'vitest'
 
+import * as cheerio from 'cheerio'
+
 import { createServer } from '#/server/server.js'
 import { recordLogs } from '#/test-helpers/record-logs.js'
 import {
@@ -249,6 +251,7 @@ describe('A signed-in session left idle (RA-857)', () => {
   })
 
   const wait = (time) => vi.setSystemTime(Date.now() + time)
+  const nowInSeconds = () => Math.floor(Date.now() / 1000)
 
   const view = (cookie) =>
     server.inject({ url: '/search', headers: { cookie } })
@@ -301,8 +304,14 @@ describe('A signed-in session left idle (RA-857)', () => {
   test('the next sign-in asks the provider for credentials again', async () => {
     const fakeEntra = useFakeEntra()
     const { cookie } = await signInAndGoIdle(fakeEntra, supportUser)
+    wait(minutes(1))
 
-    const again = await signIn(server, fakeEntra, supportUser, { cookie })
+    const again = await signIn(
+      server,
+      fakeEntra,
+      { ...supportUser, auth_time: nowInSeconds() },
+      { cookie }
+    )
 
     expect(again.authorizeUrl.searchParams.get('prompt')).toBe('login')
     expect(again.authorizeUrl.searchParams.get('redirect_uri')).toBe(
@@ -315,7 +324,13 @@ describe('A signed-in session left idle (RA-857)', () => {
   test('once signed in again, the next sign-in asks for nothing extra', async () => {
     const fakeEntra = useFakeEntra()
     const { cookie } = await signInAndGoIdle(fakeEntra, supportUser)
-    const again = await signIn(server, fakeEntra, supportUser, { cookie })
+    wait(minutes(1))
+    const again = await signIn(
+      server,
+      fakeEntra,
+      { ...supportUser, auth_time: nowInSeconds() },
+      { cookie }
+    )
 
     const start = await server.inject({
       url: '/auth/sign-in/entra',
@@ -324,6 +339,89 @@ describe('A signed-in session left idle (RA-857)', () => {
 
     expect(new URL(start.headers.location).searchParams.has('prompt')).toBe(
       false
+    )
+  })
+
+  test('refuses a sign-in the provider made before the session went idle', async () => {
+    const fakeEntra = useFakeEntra()
+    const signedInAt = nowInSeconds()
+    const { cookie } = await signInAndGoIdle(fakeEntra, supportUser)
+    vi.mocked(audit).mockClear()
+
+    const again = await signIn(
+      server,
+      fakeEntra,
+      { ...supportUser, auth_time: signedInAt },
+      { cookie }
+    )
+
+    expect(again.callback.statusCode).toBe(401)
+    expect(
+      cheerio.load(again.callback.payload)('.govuk-error-summary').text()
+    ).toContain('We could not sign you in. Try again.')
+    expect(messages('warn')).toContain(
+      `Sign-in failed: user ${supportUser.oid} did not sign in again after an idle timeout`
+    )
+    expect(vi.mocked(audit).mock.calls.map(([event]) => event)).toEqual([
+      {
+        event: {
+          category: 'access',
+          subCategory: 'sso',
+          action: 'sign-in-failed'
+        },
+        context: { reason: 'not-reauthenticated' },
+        user: { id: supportUser.oid, email: supportUser.preferred_username }
+      }
+    ])
+    expect((await view(cookie)).statusCode).toBe(302)
+  })
+
+  test('still asks for credentials again after a refused sign-in', async () => {
+    const fakeEntra = useFakeEntra()
+    const signedInAt = nowInSeconds()
+    const { cookie } = await signInAndGoIdle(fakeEntra, supportUser)
+    await signIn(
+      server,
+      fakeEntra,
+      { ...supportUser, auth_time: signedInAt },
+      { cookie }
+    )
+    wait(minutes(1))
+
+    const again = await signIn(
+      server,
+      fakeEntra,
+      { ...supportUser, auth_time: nowInSeconds() },
+      { cookie }
+    )
+
+    expect(again.authorizeUrl.searchParams.get('prompt')).toBe('login')
+    expect(again.callback.headers.location).toBe('/search')
+  })
+
+  test('lets in a sign-in whose auth_time is a few seconds before the timeout (clock skew)', async () => {
+    const fakeEntra = useFakeEntra()
+    const { cookie } = await signInAndGoIdle(fakeEntra, supportUser)
+
+    const again = await signIn(
+      server,
+      fakeEntra,
+      { ...supportUser, auth_time: nowInSeconds() - 5 },
+      { cookie }
+    )
+
+    expect(again.callback.headers.location).toBe('/search')
+  })
+
+  test('lets in, with a warning, a sign-in whose token does not say when the user signed in', async () => {
+    const fakeEntra = useFakeEntra()
+    const { cookie } = await signInAndGoIdle(fakeEntra, supportUser)
+
+    const again = await signIn(server, fakeEntra, supportUser, { cookie })
+
+    expect(again.callback.headers.location).toBe('/search')
+    expect(messages('warn')).toContain(
+      `Sign-in after an idle timeout for user ${supportUser.oid} has no auth_time, so re-authentication cannot be confirmed`
     )
   })
 })

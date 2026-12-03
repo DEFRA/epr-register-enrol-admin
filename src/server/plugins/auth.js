@@ -1,7 +1,15 @@
 import Boom from '@hapi/boom'
 
 import { config } from '#/config/config.js'
-import { currentUserSession } from '#/server/common/helpers/auth/user-session.js'
+import {
+  endIdleSession,
+  isSessionIdle,
+  touchLastActivity
+} from '#/server/common/helpers/auth/session-idle-timeout.js'
+import {
+  currentUserSession,
+  getUserSession
+} from '#/server/common/helpers/auth/user-session.js'
 
 /**
  * Every route needs a signed-in user with the required role, unless it opts
@@ -14,12 +22,28 @@ export const auth = {
     register(server) {
       server.auth.scheme('entra-session', () => ({
         async authenticate(request, h) {
+          // RA-857: checked before the token is refreshed, so an idle
+          // session can't be kept going by the refresh.
+          const signedIn = getUserSession(request)
+          if (
+            signedIn &&
+            isSessionIdle(request.yar, config.get('session.idleTimeoutMs'))
+          ) {
+            request.logger.info(
+              `Session ended for user ${signedIn.user.id}, idle for too long`
+            )
+            endIdleSession(request.yar)
+            return h.unauthenticated(Boom.unauthorized(null, 'session'))
+          }
+
           const session = await currentUserSession(request)
           if (!session) {
             return h.unauthenticated(Boom.unauthorized(null, 'session'))
           }
           // Each request a user makes keeps their session open for another
-          // session.cookie.ttl (four hours).
+          // session.cookie.ttl (four hours), unless it first goes
+          // session.idleTimeoutMs (20 minutes) without one.
+          touchLastActivity(request.yar)
           request.yar.touch()
           return h.authenticated({
             credentials: { user: session.user, scope: session.user.roles }

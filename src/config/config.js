@@ -15,6 +15,7 @@ const serviceId = 'epr-register-enrol-admin'
 const stubClientId = 'epr-register-enrol-admin'
 
 const fourHoursMs = 14400000
+const twentyMinutesMs = 1200000
 const oneYearMs = 31536000000 // 365 days
 const oneWeekMs = 604800000
 
@@ -282,6 +283,12 @@ export const config = convict({
         default: isProduction,
         env: 'SESSION_COOKIE_SECURE'
       }
+    },
+    idleTimeoutMs: {
+      doc: 'RA-857: how long a signed-in session may go without a request before it ends and the user must sign in again at the provider. Applies alongside the four-hour session.cookie.ttl; whichever comes first ends the session.',
+      format: Number,
+      default: twentyMinutesMs,
+      env: 'SESSION_IDLE_TIMEOUT'
     }
   },
   redis: {

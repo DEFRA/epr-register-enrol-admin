@@ -101,6 +101,43 @@ const startSignIn = {
   }
 }
 
+// RA-857: after an idle timeout the provider should have asked for
+// credentials again (prompt=login). Refuse a sign-in made before the session
+// went idle, with the sign-in page rather than a redirect, which would loop if
+// the provider ignored the prompt. auth_time is an optional claim each
+// environment's app registration must add (Token configuration); until it
+// does, the sign-in is let in with a warning. Returns the refusal, or null.
+// https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference
+function refuseStaleSignIn(
+  request,
+  h,
+  { reauthRequiredSince, authTime, session, returnTo }
+) {
+  if (!reauthRequiredSince) {
+    return null
+  }
+  if (typeof authTime !== 'number') {
+    request.logger.warn(
+      `Sign-in after an idle timeout for user ${session.user.id} has no auth_time, so re-authentication cannot be confirmed`
+    )
+    return null
+  }
+  if (authTime * 1000 >= reauthRequiredSince - AUTH_TIME_CLOCK_SKEW_MS) {
+    return null
+  }
+
+  request.logger.warn(
+    `Sign-in failed: user ${session.user.id} did not sign in again after an idle timeout`
+  )
+  auditAccess('sign-in-failed', session.user, {
+    reason: 'not-reauthenticated'
+  })
+  return signInPage(h, {
+    returnTo,
+    error: 'We could not sign you in. Try again.'
+  }).code(statusCodes.unauthorized)
+}
+
 // The provider sends the browser back here with a code to swap for tokens.
 const callback = {
   method: 'GET',
@@ -149,36 +186,14 @@ const callback = {
       }).code(statusCodes.unauthorized)
     }
 
-    // RA-857: after an idle timeout the provider should have asked for
-    // credentials again (prompt=login). Refuse a sign-in made before the
-    // session went idle, with the sign-in page rather than a redirect, which
-    // would loop if the provider ignored the prompt. auth_time is an optional
-    // claim each environment's app registration must add (Token
-    // configuration); until it does, the sign-in is let in with a warning.
-    // https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference
-    const hasAuthTime = typeof authTime === 'number'
-
-    if (reauthRequiredSince && !hasAuthTime) {
-      request.logger.warn(
-        `Sign-in after an idle timeout for user ${session.user.id} has no auth_time, so re-authentication cannot be confirmed`
-      )
-    }
-
-    if (
-      reauthRequiredSince &&
-      hasAuthTime &&
-      authTime * 1000 < reauthRequiredSince - AUTH_TIME_CLOCK_SKEW_MS
-    ) {
-      request.logger.warn(
-        `Sign-in failed: user ${session.user.id} did not sign in again after an idle timeout`
-      )
-      auditAccess('sign-in-failed', session.user, {
-        reason: 'not-reauthenticated'
-      })
-      return signInPage(h, {
-        returnTo: pending.returnTo,
-        error: 'We could not sign you in. Try again.'
-      }).code(statusCodes.unauthorized)
+    const staleSignIn = refuseStaleSignIn(request, h, {
+      reauthRequiredSince,
+      authTime,
+      session,
+      returnTo: pending.returnTo
+    })
+    if (staleSignIn) {
+      return staleSignIn
     }
 
     // Also clears reauthRequiredAt and the last request time, so the new

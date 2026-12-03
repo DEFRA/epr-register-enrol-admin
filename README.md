@@ -99,7 +99,7 @@ Deployments to each environment are made from the [CDP Portal](https://portal.cd
 
 ## Platform notes
 
-- **Sessions:** Redis when deployed, in memory locally. Override with `SESSION_CACHE_ENGINE` (`redis` or `memory`). Memory is not suitable for deployed environments: it is not shared between instances.
+- **Sessions:** Redis when deployed, in memory locally. Override with `SESSION_CACHE_ENGINE` (`redis` or `memory`). Memory is not suitable for deployed environments: it is not shared between instances. A session ends four hours after the last request, or after `SESSION_IDLE_TIMEOUT` milliseconds (20 minutes by default) without one, whichever comes first; after an idle timeout the user must enter their Entra ID credentials again (RA-857).
 - **Outbound proxy:** CDP sets `HTTP_PROXY` when deployed. This service's `defaults.env` in [`cdp-app-config`](https://github.com/DEFRA/cdp-app-config) sets `NODE_USE_ENV_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so Node.js routes outbound requests through the proxy with no code. Change `NO_PROXY` there, not in the service.
 - **Dependency overrides:** `overrides` in `package.json` force patched versions of `joi` into `blankie` (which depends on the old `@hapi/joi`) and `hapi-pulse`, to fix high-severity advisories in the versions they ask for. Remove each one once that package depends on a patched `joi` itself.
 - **Windows line endings:** if Prettier reports line-ending changes, run `git config --global core.autocrlf false`.

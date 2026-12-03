@@ -57,7 +57,10 @@ export async function loadPage({
 
   // A parsed page's scripts never run, so each inline one is swapped for a
   // new script element, which jsdom runs as a browser runs a script it is
-  // given.
+  // given. jsdom runs it in the window's own context, so a listener it adds
+  // bypasses the override above and closePage() cannot remove it. The only
+  // inline script, Google Tag Manager's snippet, adds none; one that does
+  // needs this helper to track it first.
   for (const parsed of document.querySelectorAll('script:not([src])')) {
     const script = document.createElement('script')
     script.textContent = parsed.textContent

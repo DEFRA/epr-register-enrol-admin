@@ -333,3 +333,36 @@ export function storedOrganisation(overrides = {}) {
     ...overrides
   }
 }
+
+/**
+ * Serve the lookups a record page makes for its Linked records (RA-755)
+ * with nothing found, unless a test serves them itself: every Operator
+ * journey search finds no records, and the backend has no Legacy
+ * application with the reference asked for. Handlers a test adds later
+ * take precedence. Each request is recorded under its name.
+ *
+ * @param {object} [respond]
+ * @param {(request: Request) => Response} [respond.operatorJourney]
+ * @param {(request: Request) => Response} [respond.legacy]
+ */
+export function useLinkedRecords({
+  operatorJourney = () => resultsPage([]),
+  legacy = () =>
+    HttpResponse.json({ code: 'application_not_found' }, { status: 404 })
+} = {}) {
+  const requests = { operatorJourney: [], legacy: [] }
+  mswServer.use(
+    http.get(`${BACKEND_URL}/admin/operator-journey/:type`, ({ request }) => {
+      requests.operatorJourney.push(request)
+      return operatorJourney(request)
+    }),
+    http.get(
+      `${BACKEND_URL}/admin/accreditation-applications/:reference`,
+      ({ request }) => {
+        requests.legacy.push(request)
+        return legacy(request)
+      }
+    )
+  )
+  return requests
+}

@@ -350,6 +350,11 @@ cleared for display.
   The route takes that one field, by name, from the stored versions list;
   everything else on the page is masked, and `changedBy` stays masked in every
   document and on every other page.
+- Links unmask nothing. The ids a page links (RA-755's Linked records and
+  the ids in a document) are read from the masked document, so an id inside
+  a masked section (an Operator journey application's `details`) is neither
+  linked nor looked up, and a link's text is the record's reference or id,
+  never a name.
 - All masking goes through one shared helper, used by views and by anything
   that logs or audits a value, so the rules live in one place and are tested
   there.

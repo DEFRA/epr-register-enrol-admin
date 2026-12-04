@@ -72,7 +72,17 @@
   font-family: $govuk-font-family;
 }
 
-// The core details: across the top of the page, or beside the tabs.
+// Beside an id in a document that no record has (RA-755 AC05): it is text,
+// not a link.
+.app-document__not-found {
+  padding: 0 govuk-spacing(1);
+  color: govuk-colour("black");
+  background-color: govuk-colour("black", $variant: "tint-80");
+  font-family: $govuk-font-family;
+}
+
+// The core details and the Linked records: across the top of the page, or
+// beside the tabs.
 .app-panel {
   margin-bottom: govuk-spacing(6);
   padding: govuk-spacing(4);

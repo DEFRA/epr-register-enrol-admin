@@ -7,6 +7,15 @@ import {
 } from '#/server/common/helpers/backend-api/management-api.js'
 import { jsonLines } from '#/server/common/helpers/document-lines.js'
 import { recordHref } from '#/server/common/helpers/legacy-application.js'
+import {
+  LINKED_RECORDS_UNAVAILABLE,
+  documentLinks,
+  legacyApplication,
+  linkResolver,
+  linkedRecordsPanel,
+  panelUnavailable,
+  workItemLinks
+} from '#/server/common/helpers/linked-records.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { APPLICATION_SUMMARY_TAB_KEY } from './regulator-view/case-header.js'
@@ -33,7 +42,8 @@ const UNAVAILABLE = {
   priorYear:
     "The previous year's accreditation is unavailable right now, so the Regulator view leaves it out.",
   legacy:
-    'Legacy accreditation applications are unavailable right now, so the operator application is not linked to its Record page.'
+    'Legacy accreditation applications are unavailable right now, so the operator application is not linked to its Record page.',
+  linked: LINKED_RECORDS_UNAVAILABLE
 }
 
 // The page's breadcrumbs: the collection, then the work item by the start of
@@ -96,11 +106,41 @@ async function legacyApplicationFor(workItem, logger) {
     return result
   }
   const found = result.statuses.get(workItem.id)
+  return found.found
+    ? {
+        ok: true,
+        href: recordHref({ applicationId: found.applicationId }),
+        applicationId: found.applicationId
+      }
+    : { ok: true }
+}
+
+// A lookup that couldn't be asked: its failure is already logged and shown.
+const unavailableLookup = {
+  key: 'unavailable',
+  find: async () => ({ ok: false })
+}
+
+// The Linked records panel (AC02) and where the ids in the document link to
+// (AC04): the work item's own ID to this page, the rest to the records they
+// name. Its Legacy application is the one RA-751's lookup found.
+async function linksOf(workItem, legacy, context) {
+  const legacyLookup = legacy.ok
+    ? legacy.applicationId && legacyApplication(legacy.applicationId)
+    : unavailableLookup
+  const specs = workItemLinks(
+    getWorkItemType(workItem.typeId)?.references,
+    legacyLookup
+  )
+  const resolve = linkResolver(context)
+  const [linked, linkFor] = await Promise.all([
+    linkedRecordsPanel(specs, { document: workItem, id: workItem.id }, resolve),
+    documentLinks(specs, workItem, resolve)
+  ])
+  const ownLink = { href: workItemHref(workItem.id) }
   return {
-    ok: true,
-    href: found.found
-      ? recordHref({ applicationId: found.applicationId })
-      : undefined
+    linked,
+    linkFor: (path, value) => (path === 'id' ? ownLink : linkFor(path, value))
   }
 }
 
@@ -144,16 +184,6 @@ const workItemPage = (h, id, model, unavailable) =>
 const stateNamesOf = (states) =>
   new Map(states.ok ? states.states.map((s) => [s.id, s.displayName]) : [])
 
-// The work item's document, its ID linked to this page and its operator
-// application ID to the application's Record page, when Legacy has one.
-const documentLines = (workItem, id, applicationHref) =>
-  jsonLines(workItem, {
-    id: workItemHref(id),
-    ...(applicationHref && {
-      'payload.operatorApplicationId': applicationHref
-    })
-  })
-
 // The Regulator view of a type the Admin UI knows; a type it doesn't know has
 // only a notice (coreDetails logs the type at error). `visible` is the work
 // item as stored, less any hidden notes, unmasked: the site address parts that
@@ -174,11 +204,12 @@ function regulatorFor(type, { visible, stateNames, priorYear, tab }, logger) {
   )
 }
 
-const failures = ({ states, priorYear, legacy }) =>
+const failures = ({ states, priorYear, legacy, linked }) =>
   [
     !states.ok && 'states',
     !priorYear.ok && 'priorYear',
-    !legacy.ok && 'legacy'
+    !legacy.ok && 'legacy',
+    panelUnavailable(linked) && 'linked'
   ].filter(Boolean)
 
 // The page of a work item management-be has, asked for by its own ID.
@@ -211,6 +242,7 @@ async function shownWorkItem(request, h, { stored, states, audit }) {
     priorYearFor(workItem, tab, user, logger),
     legacyApplicationFor(workItem, logger)
   ])
+  const { linked, linkFor } = await linksOf(workItem, legacy, { user, logger })
 
   return workItemPage(
     h,
@@ -222,7 +254,8 @@ async function shownWorkItem(request, h, { stored, states, audit }) {
         { stateNames, applicationHref: legacy.href },
         logger
       ),
-      lines: documentLines(workItem, id, legacy.href),
+      linked,
+      lines: jsonLines(workItem, linkFor),
       notes: {
         shown: showNotes,
         href: notesHref(id, request.query.tab, !showNotes)
@@ -233,7 +266,7 @@ async function shownWorkItem(request, h, { stored, states, audit }) {
         logger
       )
     },
-    failures({ states, priorYear, legacy })
+    failures({ states, priorYear, legacy, linked })
   )
 }
 

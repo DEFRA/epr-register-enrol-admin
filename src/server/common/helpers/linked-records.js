@@ -310,10 +310,14 @@ export function workItem(id) {
   }
 }
 
-// An accreditation number as management-be's accreditationNumber filter
-// takes it: at most 50 characters, no control characters.
+// The longest accreditation number management-be's accreditationNumber
+// filter takes.
+const ACCREDITATION_NUMBER_MAX_LENGTH = 50
+
+// An accreditation number as that filter takes it: not too long, no control
+// characters.
 const ACCREDITATION_NUMBER = Joi.string()
-  .max(50)
+  .max(ACCREDITATION_NUMBER_MAX_LENGTH)
   .pattern(/^\P{Cc}+$/u)
 
 /**

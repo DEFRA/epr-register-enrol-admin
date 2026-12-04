@@ -13,6 +13,7 @@ import {
 import { createServer } from '#/server/server.js'
 import { recordLogs } from '#/test-helpers/record-logs.js'
 import {
+  sessionCookie,
   signIn,
   supportUser,
   useFakeEntra,
@@ -24,12 +25,21 @@ vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
 
 const minutes = (n) => n * 60 * 1000
 
+// RA-857: these tests are about the four-hour lifetime and the token refresh,
+// so they run with an idle timeout longer than either. The idle timeout has
+// its own tests below.
+const beyondTheseTests = String(minutes(300))
+
 describe('A signed-in session', () => {
   let server
   let logs
 
   beforeAll(async () => {
-    server = await createServer()
+    vi.resetModules()
+    vi.stubEnv('SESSION_IDLE_TIMEOUT', beyondTheseTests)
+    const { createServer: createFreshServer } =
+      await import('#/server/server.js')
+    server = await createFreshServer()
     logs = recordLogs(server)
     await server.initialize()
   })
@@ -47,6 +57,7 @@ describe('A signed-in session', () => {
 
   afterAll(async () => {
     await server.stop({ timeout: 0 })
+    vi.unstubAllEnvs()
   })
 
   afterEach(() => {
@@ -171,6 +182,7 @@ describe('A signed-in session with Entra ID', () => {
     vi.resetModules()
     vi.stubEnv('AUTH_PROVIDER', 'defra-dev')
     vi.stubEnv('ENTRA_TENANT_ID', tenantId)
+    vi.stubEnv('SESSION_IDLE_TIMEOUT', beyondTheseTests)
     const { createServer: createDevServer } = await import('#/server/server.js')
     server = await createDevServer()
     logs = recordLogs(server)
@@ -209,5 +221,91 @@ describe('A signed-in session with Entra ID', () => {
         message: `Session ended for user ${supportUser.oid}, token not refreshed: no refresh token`
       }
     ])
+  })
+})
+
+describe('A signed-in session left idle (RA-857)', () => {
+  let server
+  let logs
+
+  beforeAll(async () => {
+    server = await createServer()
+    logs = recordLogs(server)
+    await server.initialize()
+  })
+
+  afterAll(async () => {
+    await server.stop({ timeout: 0 })
+  })
+
+  beforeEach(() => {
+    logs.length = 0
+    useFakeBackend(() => resultsPage([]))
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const wait = (time) => vi.setSystemTime(Date.now() + time)
+
+  const view = (cookie) =>
+    server.inject({ url: '/search', headers: { cookie } })
+
+  const messages = (level) =>
+    logs.filter((log) => log.level === level).map(({ message }) => message)
+
+  // Sign in, view a page, then leave the browser for twenty minutes.
+  const signInAndGoIdle = async (fakeEntra, user) => {
+    const signedIn = await signIn(server, fakeEntra, user)
+    await view(signedIn.cookie)
+    wait(minutes(20))
+    const idle = await view(signedIn.cookie)
+    return { signedIn, idle, cookie: sessionCookie(idle) }
+  }
+
+  test('stays open while the user makes a request at least every 20 minutes', async () => {
+    const { cookie } = await signIn(
+      server,
+      useFakeEntra({ onRefresh: supportUser }),
+      supportUser
+    )
+
+    const responses = []
+    for (let i = 0; i < 4; i++) {
+      responses.push(await view(cookie))
+      wait(minutes(19))
+    }
+
+    expect(responses.map(({ statusCode }) => statusCode)).toEqual([
+      200, 200, 200, 200
+    ])
+  })
+
+  test('ends after 20 minutes without a request, and goes to sign-in', async () => {
+    const { signedIn, idle } = await signInAndGoIdle(
+      useFakeEntra(),
+      supportUser
+    )
+
+    expect(idle.headers.location).toBe('/auth/sign-in?returnTo=%2Fsearch')
+    expect((await view(signedIn.cookie)).headers.location).toBe(
+      '/auth/sign-in?returnTo=%2Fsearch'
+    )
+    expect(messages('info')).toContain(
+      `Session ended for user ${supportUser.oid}, idle for too long`
+    )
+  })
+
+  test('signing in again after an idle timeout lands back on the page, with no prompt', async () => {
+    const fakeEntra = useFakeEntra()
+    const { cookie } = await signInAndGoIdle(fakeEntra, supportUser)
+
+    const again = await signIn(server, fakeEntra, supportUser, { cookie })
+
+    expect(again.authorizeUrl.searchParams.has('prompt')).toBe(false)
+    expect(again.callback.headers.location).toBe('/search')
+    expect((await view(again.cookie)).statusCode).toBe(200)
   })
 })

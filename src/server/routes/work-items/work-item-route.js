@@ -13,9 +13,9 @@ import {
   legacyApplication,
   linkResolver,
   linkedRecordsPanel,
-  panelUnavailable,
-  workItemLinks
+  panelUnavailable
 } from '#/server/common/helpers/linked-records.js'
+import { workItemLinks } from '#/server/common/helpers/linked-record-pages.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { APPLICATION_SUMMARY_TAB_KEY } from './regulator-view/case-header.js'

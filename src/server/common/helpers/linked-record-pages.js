@@ -1,0 +1,226 @@
+import {
+  APPLICATIONS,
+  accreditationsWhere,
+  applicationsForWorkItem,
+  applicationsWhere,
+  legacyApplication,
+  operatorJourneyRecord,
+  operatorJourneyRecordByNumber,
+  organisationByReExId,
+  overseasSitesWhere,
+  registrationsWhere,
+  workItem,
+  workItemsWhere
+} from './linked-records.js'
+
+/**
+ * What each record page links to (RA-755): one table per page, read by
+ * linked-records.js's linkedRecordsPanel and documentLinks.
+ */
+
+const OPERATOR_APPLICATION = 'Operator application'
+const LEGACY_APPLICATION = 'Legacy application'
+const REGISTRATION = 'Registration'
+const ORGANISATION = 'Organisation'
+const WORK_ITEM = 'Case management work item'
+const ACCREDITATION = 'Accreditation'
+const WORK_ITEMS = 'Case management work items'
+const OVERSEAS_SITES = 'Overseas reprocessing sites'
+
+const registration = operatorJourneyRecord('registrations')
+const application = operatorJourneyRecord(APPLICATIONS)
+
+/**
+ * What each Operator journey record type links to (Tom's decisions,
+ * RA-755): for an accreditation, AC01's list; for every other type each
+ * record one hop away, forward and back. "Operator application" is the
+ * Operator journey application's page; its Legacy Record page, which has
+ * the same id, is beside it.
+ *
+ * @type {Record<string, LinkSpec[]>}
+ */
+export const OPERATOR_JOURNEY_LINKS = {
+  accreditations: [
+    {
+      key: WORK_ITEMS,
+      path: 'accreditationNumber',
+      lookup: workItemsWhere('accreditationNumber'),
+      panelOnly: true
+    },
+    { key: OPERATOR_APPLICATION, path: 'applicationId', lookup: application },
+    {
+      key: LEGACY_APPLICATION,
+      path: 'applicationId',
+      lookup: legacyApplication,
+      panelOnly: true
+    },
+    { key: REGISTRATION, path: 'registrationId', lookup: registration },
+    {
+      key: OVERSEAS_SITES,
+      path: 'accreditationOverseasSites[].overseasSiteId',
+      lookup: operatorJourneyRecord('overseas-sites')
+    }
+  ],
+  [APPLICATIONS]: [
+    { key: WORK_ITEM, path: 'caseManagementWorkItemId', lookup: workItem },
+    { key: LEGACY_APPLICATION, lookup: legacyApplication, panelOnly: true },
+    {
+      key: 'Accreditations',
+      lookup: accreditationsWhere('applicationId'),
+      panelOnly: true
+    },
+    { key: REGISTRATION, path: 'registrationId', lookup: registration },
+    {
+      key: ORGANISATION,
+      path: 'reExOrganisationId',
+      lookup: organisationByReExId
+    },
+    // The sites it proposed (Tom's decision 4).
+    {
+      key: OVERSEAS_SITES,
+      lookup: overseasSitesWhere('proposedByApplicationId'),
+      panelOnly: true
+    }
+  ],
+  registrations: [
+    {
+      key: ORGANISATION,
+      path: 'organisationId',
+      lookup: operatorJourneyRecord('organisations')
+    },
+    {
+      key: 'Operator applications',
+      lookup: applicationsWhere('registrationId'),
+      panelOnly: true
+    },
+    {
+      key: 'Accreditations',
+      lookup: accreditationsWhere('registrationId'),
+      panelOnly: true
+    },
+    {
+      key: OVERSEAS_SITES,
+      lookup: overseasSitesWhere('registrationId'),
+      panelOnly: true
+    },
+    // The work items naming its number (Tom's decision 6): none without one.
+    {
+      key: WORK_ITEMS,
+      path: 'registrationNumber',
+      lookup: workItemsWhere('registrationNumber'),
+      panelOnly: true
+    }
+  ],
+  'overseas-sites': [
+    { key: REGISTRATION, path: 'registrationId', lookup: registration },
+    {
+      key: 'Accreditations',
+      lookup: accreditationsWhere('overseasSiteId'),
+      panelOnly: true
+    },
+    {
+      key: 'Proposed by application',
+      path: 'proposedByApplicationId',
+      lookup: application
+    }
+  ],
+  organisations: [
+    {
+      key: 'Registrations',
+      lookup: registrationsWhere('organisationId'),
+      panelOnly: true
+    },
+    {
+      key: 'Operator applications',
+      path: 'reExOrganisationId',
+      lookup: applicationsWhere('reExOrganisationId'),
+      panelOnly: true
+    },
+    // The work items naming its ReEx organisation id (Tom's decision 6).
+    {
+      key: WORK_ITEMS,
+      path: 'reExOrganisationId',
+      lookup: workItemsWhere('operatorOrganisationId'),
+      panelOnly: true
+    }
+  ]
+}
+
+/**
+ * What a Legacy accreditation application links to (Tom's decision,
+ * RA-755): its work item, the Operator journey application with its `_id`,
+ * its registration and accreditation, and its organisation.
+ *
+ * @type {LinkSpec[]}
+ */
+export const LEGACY_APPLICATION_LINKS = [
+  { key: WORK_ITEM, path: 'caseManagementWorkItemId', lookup: workItem },
+  { key: OPERATOR_APPLICATION, lookup: application, panelOnly: true },
+  { key: REGISTRATION, path: 'registrationEntityId', lookup: registration },
+  {
+    key: ACCREDITATION,
+    path: 'accreditationEntityId',
+    lookup: operatorJourneyRecord('accreditations')
+  },
+  { key: ORGANISATION, path: 'organisationId', lookup: organisationByReExId }
+]
+
+/**
+ * What a case management work item links to (AC02): its operator
+ * application (the Operator journey one holding its id, and for a
+ * re-accreditation the Legacy one RA-751 finds), and the accreditation,
+ * registration and organisation its payload names.
+ *
+ * @param {{ accreditation: string, registration: string } | undefined} references
+ *   where its type's payload holds its accreditation and registration
+ *   numbers; none for a type the Admin UI doesn't know
+ * @param {Lookup | undefined} legacy its Legacy application, when RA-751's
+ *   lookup found one
+ * @returns {LinkSpec[]}
+ */
+export const workItemLinks = (references, legacy) => [
+  {
+    key: OPERATOR_APPLICATION,
+    lookup: applicationsForWorkItem,
+    panelOnly: true
+  },
+  { key: LEGACY_APPLICATION, fixed: legacy },
+  // In the document only: the id the operator backend sent, which is its
+  // Legacy application's `_id`.
+  {
+    key: LEGACY_APPLICATION,
+    path: 'payload.operatorApplicationId',
+    lookup: legacyApplication,
+    documentOnly: true
+  },
+  ...(references
+    ? [
+        {
+          key: ACCREDITATION,
+          path: `payload.${references.accreditation}`,
+          lookup: operatorJourneyRecordByNumber(
+            'accreditations',
+            'accreditationNumber'
+          )
+        },
+        {
+          key: REGISTRATION,
+          path: `payload.${references.registration}`,
+          lookup: operatorJourneyRecordByNumber(
+            'registrations',
+            'registrationNumber'
+          )
+        }
+      ]
+    : // A type the Admin UI doesn't know: where its payload keeps the
+      // numbers is not known, as its core details say (and log at error).
+      [ACCREDITATION, REGISTRATION].map((key) => ({
+        key,
+        absent: 'Not known for this work item type'
+      }))),
+  {
+    key: ORGANISATION,
+    path: 'payload.operatorOrganisationId',
+    lookup: organisationByReExId
+  }
+]

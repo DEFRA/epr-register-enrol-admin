@@ -5,13 +5,13 @@ import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { RECORD_PATH } from '#/server/common/helpers/legacy-application.js'
 import { documentLines } from '#/server/common/helpers/document-lines.js'
 import {
-  LEGACY_APPLICATION_LINKS,
   LINKED_RECORDS_UNAVAILABLE,
   documentLinks,
   linkResolver,
   linkedRecordsPanel,
   panelUnavailable
 } from '#/server/common/helpers/linked-records.js'
+import { LEGACY_APPLICATION_LINKS } from '#/server/common/helpers/linked-record-pages.js'
 import { coreDetails, recordTitle, referenceParam } from './record.js'
 
 const VIEW_AUDIT = 'view-legacy-accreditation-application'

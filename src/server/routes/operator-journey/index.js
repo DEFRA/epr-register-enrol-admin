@@ -9,13 +9,13 @@ import {
 import { documentLines } from '#/server/common/helpers/document-lines.js'
 import {
   LINKED_RECORDS_UNAVAILABLE,
-  OPERATOR_JOURNEY_LINKS,
   documentLinks,
   linkResolver,
   linkedRecordsPanel,
   operatorJourneyRecord,
   panelUnavailable
 } from '#/server/common/helpers/linked-records.js'
+import { OPERATOR_JOURNEY_LINKS } from '#/server/common/helpers/linked-record-pages.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import {
   RECORD_TYPES,

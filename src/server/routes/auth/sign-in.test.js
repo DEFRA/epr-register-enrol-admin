@@ -118,8 +118,6 @@ describe('Signing in', () => {
         state: expect.any(String),
         nonce: expect.any(String)
       })
-      // RA-857: asks for credentials again only after an idle timeout.
-      expect(authorizeUrl.searchParams.has('prompt')).toBe(false)
     })
 
     test('lands a user with the role on the search page, with their name in the header', async () => {

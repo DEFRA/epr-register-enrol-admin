@@ -24,8 +24,13 @@ import {
   resultsPage,
   storedApplication,
   useFakeBackend,
-  useFakeRecord
+  useFakeRecord,
+  useLinkedRecords
 } from '#/test-helpers/fake-backend.js'
+import {
+  useLinkedWorkItems,
+  workItemResponse
+} from '#/test-helpers/fake-management-be.js'
 
 vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
 
@@ -72,6 +77,9 @@ describe('Viewing a Legacy accreditation application', () => {
   beforeEach(() => {
     logs.length = 0
     vi.mocked(audit).mockClear()
+    // Nothing linked unless a test says otherwise (RA-755).
+    useLinkedRecords()
+    useLinkedWorkItems()
   })
 
   const get = async (url, headers = {}) => {
@@ -301,6 +309,12 @@ describe('Viewing a Legacy accreditation application', () => {
   describe('the stored document (AC07 to AC09)', () => {
     test('is shown as formatted JSON, as stored, empty values and unknown fields included (AC07)', async () => {
       useFakeRecord(() => HttpResponse.json(storedApplication()))
+      useLinkedWorkItems({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse({ id: 'e04b9a32-6f1d-4c22-a85e-5d3c9c0f1a24' })
+          )
+      })
 
       const { $ } = await get(PAGE)
 

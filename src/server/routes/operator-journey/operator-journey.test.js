@@ -29,8 +29,10 @@ import {
   storedOrganisation,
   useFakeOperatorJourney,
   versionItem,
-  versionsResponse
+  versionsResponse,
+  useLinkedRecords
 } from '#/test-helpers/fake-backend.js'
+import { useLinkedWorkItems } from '#/test-helpers/fake-management-be.js'
 
 vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
 
@@ -150,6 +152,9 @@ describe('Viewing an Operator journey record', () => {
   beforeEach(() => {
     logs.length = 0
     vi.mocked(audit).mockClear()
+    // Nothing linked unless a test says otherwise (RA-755).
+    useLinkedRecords()
+    useLinkedWorkItems()
   })
 
   const get = async (url, headers = {}) => {
@@ -1342,7 +1347,7 @@ describe('Viewing an Operator journey record', () => {
 
         expect(response.statusCode).toBe(200)
         expect(text($, '[data-testid="unavailable"]')).toBe(
-          'Important Registration number is unavailable right now, so it is not shown. Try again later.'
+          'Important Registration number is unavailable right now, so it is not shown. Try again later. Some linked records are unavailable right now, so they are not shown. Try again later.'
         )
         expect(coreDetails($)).toContainEqual([
           'Registration number',

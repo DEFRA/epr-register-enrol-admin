@@ -14,7 +14,8 @@ import {
   storedOrganisation,
   useFakeBackend,
   useFakeOperatorJourney,
-  useFakeRecord
+  useFakeRecord,
+  useLinkedRecords
 } from '#/test-helpers/fake-backend.js'
 import {
   WORK_ITEM_ID,
@@ -125,6 +126,8 @@ describe('Every route', () => {
     })
 
     test('serves a signed-in user with the role', async () => {
+      // Each page's Linked records (RA-755), none found.
+      useLinkedRecords()
       useFakeBackend(() => resultsPage([]))
       useFakeRecord(() => HttpResponse.json(storedApplication()))
       useFakeOperatorJourney(

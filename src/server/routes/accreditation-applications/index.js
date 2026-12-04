@@ -4,6 +4,14 @@ import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { RECORD_PATH } from '#/server/common/helpers/legacy-application.js'
 import { documentLines } from '#/server/common/helpers/document-lines.js'
+import {
+  LINKED_RECORDS_UNAVAILABLE,
+  documentLinks,
+  linkResolver,
+  linkedRecordsPanel,
+  panelUnavailable
+} from '#/server/common/helpers/linked-records.js'
+import { LEGACY_APPLICATION_LINKS } from '#/server/common/helpers/linked-record-pages.js'
 import { coreDetails, recordTitle, referenceParam } from './record.js'
 
 const VIEW_AUDIT = 'view-legacy-accreditation-application'
@@ -70,13 +78,25 @@ export const accreditationApplications = {
           // Masked here, before anything reaches the view (AGENTS.md).
           const document = maskPersonalData(result.application)
           const title = recordTitle(document)
+          // The Linked records panel and the ids in the document as links
+          // (RA-755, Tom's decision for the Legacy Record page).
+          const resolve = linkResolver({ user, logger: request.logger })
+          const record = { document, id: document._id.$oid }
+          const [linked, documentLinked] = await Promise.all([
+            linkedRecordsPanel(LEGACY_APPLICATION_LINKS, record, resolve),
+            documentLinks(LEGACY_APPLICATION_LINKS, record, resolve)
+          ])
           return h
             .view('accreditation-applications/record', {
               pageTitle: title,
               heading: title,
               breadcrumbs: [searchCrumb, { text: title }],
               details: coreDetails(document),
-              lines: documentLines(document)
+              linked,
+              linkedUnavailable:
+                (panelUnavailable(linked) || documentLinked.unavailable) &&
+                `${LINKED_RECORDS_UNAVAILABLE} Try again later.`,
+              lines: documentLines(document, documentLinked.linkFor)
             })
             .header('cache-control', 'no-store')
         }

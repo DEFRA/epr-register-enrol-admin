@@ -221,12 +221,18 @@ function filterValues(value) {
  * @param {{ path: string, filters: { name: string }[], itemSchema: import('joi').Schema }} recordType
  * @param {{ q?: string, searchFields: string[], page: number, limit: number } & Record<string, unknown>} criteria
  * @param {import('pino').Logger} logger the request's logger, for failures
+ * @param {{ name: string, value: string }} [linkedBy] one of the Operator
+ *   journey searches' exact-match filters for the records that link to
+ *   another (RA-755: registrationId, applicationId, overseasSiteId,
+ *   organisationId, reExOrganisationId, caseManagementWorkItemId), which the
+ *   search page doesn't offer
  * @returns {Promise<{ ok: true, page: { pageNumber: number, limit: number, totalItems: number, items: object[] } } | { ok: false }>}
  */
 export async function searchRecords(
   recordType,
   { q, searchFields, page, limit, ...filters },
-  logger
+  logger,
+  linkedBy
 ) {
   // searchFields only narrows q, so it goes only with one.
   const params = searchParams(recordType, {
@@ -234,6 +240,9 @@ export async function searchRecords(
     searchFields: q ? searchFields : [],
     ...filters
   })
+  if (linkedBy) {
+    params.append(linkedBy.name, linkedBy.value)
+  }
   params.append('pageNumber', String(page))
   params.append('limit', String(limit))
 

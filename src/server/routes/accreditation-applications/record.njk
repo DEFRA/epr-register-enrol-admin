@@ -3,10 +3,13 @@
 {% from "partials/unavailable/macros.njk" import unavailableBanner %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "partials/copy/macros.njk" import copyButton, copyIcon %}
+{% from "partials/linked-records/macros.njk" import linkedRecordsPanel, documentLine %}
 
 {% block content %}
   {% if unavailable %}
     {{ unavailableBanner(["Legacy accreditation application data is unavailable right now. Try again later."]) }}
+  {% elif linkedUnavailable %}
+    {{ unavailableBanner([linkedUnavailable]) }}
   {% endif %}
 
   <p class="govuk-visually-hidden" aria-live="polite" data-copy-status></p>
@@ -47,15 +50,13 @@
       </dl>
     </section>
 
+    {{ linkedRecordsPanel(linked) }}
+
     <h2 class="govuk-heading-m">Stored document</h2>
     <p class="govuk-body">The document as stored. It is updated in place, so there are no earlier versions. Personal data, such as names, email addresses, phone numbers and addresses, is masked, and values stored as numbers have their names beside them.</p>
     <pre class="app-document" data-testid="document" tabindex="0"><code>
       {%- for line in lines -%}
-        {{ line.indent }}{% if line.key is defined %}<span class="app-document__key">{{ line.key | dump }}</span>: {% endif -%}
-        <span class="app-document__{{ line.type }}">{{ line.text }}</span>
-        {%- if line.enumName %} <span class="app-document__enum">{{ line.enumName }}</span>{% endif -%}
-        {%- if line.comma %},{% endif -%}
-        {{ "\n" }}
+        {{ documentLine(line) }}
       {%- endfor -%}
     </code></pre>
   {% endif %}

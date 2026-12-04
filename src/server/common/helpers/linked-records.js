@@ -44,10 +44,14 @@ const REEX_ORGANISATION_ID = Joi.string()
   .max(100)
   .pattern(/\S/)
   .pattern(/^\P{Cc}+$/u)
-// A number held: text that is not blank. A work item's registration number is
-// optional (ReAccreditationPayload.RegistrationNumber is nullable), and an
-// accreditation has none until one is issued.
-const isHeld = (value) => typeof value === 'string' && value.trim() !== ''
+// A value held: not missing, null or blank. A record may hold none yet (an
+// accreditation has no number until one is issued, a work item's registration
+// number is optional), and the search shows a blank one as not held
+// (RA-753): nothing to look up, so None.
+const isHeld = (value) =>
+  value !== undefined &&
+  value !== null &&
+  !(typeof value === 'string' && value.trim() === '')
 const isValid = (schema, value) =>
   typeof value === 'string' && !schema.validate(value).error
 
@@ -67,25 +71,34 @@ const APPLICATIONS = 'accreditation-applications'
 
 const typeOf = (value) => RECORD_TYPES.find((type) => type.value === value)
 
-// Every item a search has, page by page, never only the first page. A page
-// that comes back empty before the total is reached is a response that does
-// not add up, not the end of the list.
+// Every item a search has, page by page, never only the first page. The
+// search stops, as a failure, at a page that adds no record it hasn't sent
+// (an empty page before the total, or a backend ignoring the page asked
+// for) or once it has asked for every page the first page's size and total
+// make; it never loops for ever inside a request.
 async function allPages(fetchPage, totalOf, failure, logger) {
-  const items = []
-  for (let page = 1; ; page++) {
+  const items = new Map()
+  let lastPage = 1
+  for (let page = 1; page <= lastPage; page++) {
     const result = await fetchPage(page)
     if (!result.ok) {
       return result
     }
-    items.push(...result.page.items)
-    if (items.length >= totalOf(result.page)) {
-      return { ok: true, items }
+    const before = items.size
+    result.page.items.forEach((item) => items.set(item.id, item))
+    const total = totalOf(result.page)
+    if (items.size >= total) {
+      return { ok: true, items: [...items.values()] }
     }
-    if (result.page.items.length === 0) {
-      logger.error(failure)
-      return { ok: false }
+    if (items.size === before) {
+      break
+    }
+    if (page === 1) {
+      lastPage = Math.ceil(total / result.page.items.length)
     }
   }
+  logger.error(failure)
+  return { ok: false }
 }
 
 // Every Operator journey record a search finds, by its row.
@@ -168,9 +181,6 @@ export const operatorJourneyRecord = (typeValue) => (id) => {
  * @returns {(number: string) => Lookup | undefined}
  */
 export const operatorJourneyRecordByNumber = (typeValue, field) => (number) => {
-  if (!isHeld(number)) {
-    return undefined
-  }
   const type = typeOf(typeValue)
   return {
     key: `${typeValue} ${field} ${number}`,
@@ -310,43 +320,39 @@ export function workItem(id) {
   }
 }
 
-// The longest accreditation number management-be's accreditationNumber
-// filter takes.
-const ACCREDITATION_NUMBER_MAX_LENGTH = 50
+// The longest value management-be's work item filters take.
+const WORK_ITEM_FILTER_MAX_LENGTH = 50
 
-// An accreditation number as that filter takes it: not too long, no control
-// characters.
-const ACCREDITATION_NUMBER = Joi.string()
-  .max(ACCREDITATION_NUMBER_MAX_LENGTH)
+// A value as management-be's work item filters take it: not too long, no
+// control characters.
+const WORK_ITEM_FILTER = Joi.string()
+  .max(WORK_ITEM_FILTER_MAX_LENGTH)
   .pattern(/^\P{Cc}+$/u)
 
 /**
- * Every case management work item for an accreditation's number, whatever
- * its type (Tom's decisions, RA-755 AC01): a re-accreditation holds it as
- * `payload.accreditationId`, an overseas site change as
- * `payload.accreditationReference`. management-be's `GET /work-items`
- * filter `accreditationNumber` matches either exactly; with no `archived`
- * filter it leaves none out, and every page of them is read.
+ * Every case management work item, of any type, whose payload holds a value
+ * exactly, with management-be's `GET /work-items` filters (RA-755, Tom's
+ * decisions 3 and 6): `accreditationNumber` (a re-accreditation's
+ * `payload.accreditationId`, an overseas site change's
+ * `payload.accreditationReference`), `registrationNumber`
+ * (`payload.registrationNumber` or `payload.registrationReference`) and
+ * `operatorOrganisationId`. With no `archived` filter it leaves none out,
+ * and every page of them is read.
  *
- * @param {string} accreditationNumber
- * @returns {Lookup | undefined}
+ * @param {'accreditationNumber' | 'registrationNumber' | 'operatorOrganisationId'} name
+ * @returns {(value: string) => Lookup | undefined}
  */
-export function workItemsForAccreditation(accreditationNumber) {
-  // None yet, or a blank one, which the search shows as not held (RA-753).
-  if (
-    !isHeld(accreditationNumber) ||
-    !isValid(ACCREDITATION_NUMBER, accreditationNumber)
-  ) {
+export const workItemsWhere = (name) => (value) => {
+  if (!isValid(WORK_ITEM_FILTER, value)) {
     return undefined
   }
   return {
-    key: `work-items accreditationNumber=${accreditationNumber}`,
+    key: `work-items ${name}=${value}`,
     async find({ user, logger }) {
       const result = await allPages(
         (page) =>
           searchWorkItems(
             {
-              accreditationNumber,
               stateId: [],
               typeId: [],
               nation: [],
@@ -355,7 +361,8 @@ export function workItemsForAccreditation(accreditationNumber) {
               limit: PAGE_SIZE
             },
             user,
-            logger
+            logger,
+            { name, value }
           ),
         (page) => page.totalCount,
         `${MANAGEMENT_BE} GET /work-items returned fewer work items than its total`,
@@ -391,12 +398,11 @@ export const overseasSitesWhere = (name) =>
  * @param {string} id the work item's id
  * @returns {Lookup | undefined}
  */
-export const applicationsForWorkItem = (id) =>
-  operatorJourneyRecordsWhere(
-    APPLICATIONS,
-    'caseManagementWorkItemId',
-    GUID
-  )(id)
+export const applicationsForWorkItem = operatorJourneyRecordsWhere(
+  APPLICATIONS,
+  'caseManagementWorkItemId',
+  GUID
+)
 
 /**
  * Asks each question once per page, however many times the page asks it:
@@ -419,24 +425,57 @@ export function linkResolver(context) {
 /**
  * @typedef {object} LinkSpec one kind of record a page links to
  * @property {string} key the panel's name for it
- * @property {string} [path] where the document names it (a dotted path, an
- *   array's items under `[]`), for a record this one names
- * @property {(id: string) => Lookup | undefined} [lookup] how one id it
- *   names is found
- * @property {(document: object, id: string) => Lookup | undefined} [back]
- *   how the records naming this one are found, from its document and id
+ * @property {string} [path] where the document holds the value it is found
+ *   by (a dotted path, an array's items under `[]`); none for the record's
+ *   own id
+ * @property {(value: string) => Lookup | undefined} [lookup] how it is found
+ *   by that value; none for a value it cannot take
+ * @property {boolean} [panelOnly] listed in the panel, not linked in the
+ *   document: a link back, or a second page for an id the document links
  * @property {boolean} [documentOnly] linked in the document, not listed in
  *   the panel
+ * @property {Lookup} [fixed] for a record found another way: its lookup, if any
  * @property {string} [absent] what the panel says instead, when where the
  *   record is named is not known
  */
 
-// The lookups for one kind of linked record.
+// A value held that its lookup cannot take, such as an id that is not one:
+// a failure to show and log (field and record, never the value), never a
+// silent None.
+const malformed = (field, recordId) => ({
+  key: `malformed ${field}`,
+  async find({ logger }) {
+    logger.error(
+      { record: { id: recordId }, field },
+      `Linked records: ${field} holds a value that is not one it can look up`
+    )
+    return { ok: false }
+  }
+})
+
+// The lookup for one value: none for a value not held, a failure for one
+// held that the lookup cannot take.
+function lookupFor(spec, { field, value }, recordId) {
+  if (!isHeld(value)) {
+    return undefined
+  }
+  const id = idOf(value)
+  return (id !== undefined && spec.lookup(id)) || malformed(field, recordId)
+}
+
+// The lookups for one kind of linked record: by the values at its path, or
+// by the record's own id.
 function lookupsOf(spec, document, id) {
-  const lookups = spec.path
-    ? valuesAt(document, spec.path).map((value) => spec.lookup(idOf(value)))
-    : [spec.back(document, id)]
-  return lookups.filter(Boolean)
+  if (!spec.lookup) {
+    return [spec.fixed].filter(Boolean)
+  }
+  const values = spec.path
+    ? valuesAt(document, spec.path).map((value) => ({
+        field: spec.path,
+        value
+      }))
+    : [{ field: 'id', value: id }]
+  return values.map((held) => lookupFor(spec, held, id)).filter(Boolean)
 }
 
 /**
@@ -504,33 +543,39 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
  * "Not found" (AC05), and an id that couldn't be looked up left as text.
  *
  * @param {LinkSpec[]} specs
- * @param {object} document as shown, masked
+ * @param {{ document: object, id: string }} record the record shown, its
+ *   document as shown, masked
  * @param {(lookup: Lookup) => Promise<Found>} resolve
- * @returns {Promise<import('./document-lines.js').LinkFor>}
+ * @returns {Promise<{ linkFor: import('./document-lines.js').LinkFor, unavailable: boolean }>}
  */
-export async function documentLinks(specs, document, resolve) {
+export async function documentLinks(specs, { document, id }, resolve) {
   const marks = new Map()
-  const named = specs.filter((spec) => spec.path)
+  let unavailable = false
+  const named = specs.filter((spec) => spec.path && !spec.panelOnly)
   await Promise.all(
     named.flatMap((spec) =>
       valuesAt(document, spec.path).map(async (value) => {
-        const id = idOf(value)
-        const lookup = spec.lookup(id)
+        const lookup = lookupFor(spec, { field: spec.path, value }, id)
         if (!lookup) {
           return
         }
         const result = await resolve(lookup)
-        if (result.ok) {
-          const [record] = result.records
-          marks.set(
-            `${spec.path} ${id}`,
-            record ? { href: record.href } : { notFound: true }
-          )
+        if (!result.ok) {
+          unavailable = true
+          return
         }
+        const [record] = result.records
+        marks.set(
+          `${spec.path} ${idOf(value)}`,
+          record ? { href: record.href } : { notFound: true }
+        )
       })
     )
   )
-  return (path, value) => marks.get(`${path} ${idOf(value)}`)
+  return {
+    linkFor: (path, value) => marks.get(`${path} ${idOf(value)}`),
+    unavailable
+  }
 }
 
 /**
@@ -550,6 +595,8 @@ const REGISTRATION = 'Registration'
 const ORGANISATION = 'Organisation'
 const WORK_ITEM = 'Case management work item'
 const ACCREDITATION = 'Accreditation'
+const WORK_ITEMS = 'Case management work items'
+const OVERSEAS_SITES = 'Overseas reprocessing sites'
 
 const registration = operatorJourneyRecord('registrations')
 const application = operatorJourneyRecord(APPLICATIONS)
@@ -566,41 +613,44 @@ const application = operatorJourneyRecord(APPLICATIONS)
 export const OPERATOR_JOURNEY_LINKS = {
   accreditations: [
     {
-      key: 'Case management work items',
-      back: (document) =>
-        workItemsForAccreditation(document.accreditationNumber)
+      key: WORK_ITEMS,
+      path: 'accreditationNumber',
+      lookup: workItemsWhere('accreditationNumber'),
+      panelOnly: true
     },
     { key: OPERATOR_APPLICATION, path: 'applicationId', lookup: application },
     {
       key: LEGACY_APPLICATION,
-      back: (document) => legacyApplication(idOf(document.applicationId))
+      path: 'applicationId',
+      lookup: legacyApplication,
+      panelOnly: true
     },
     { key: REGISTRATION, path: 'registrationId', lookup: registration },
     {
-      key: 'Overseas reprocessing sites',
+      key: OVERSEAS_SITES,
       path: 'accreditationOverseasSites[].overseasSiteId',
       lookup: operatorJourneyRecord('overseas-sites')
     }
   ],
   [APPLICATIONS]: [
-    {
-      key: WORK_ITEM,
-      path: 'caseManagementWorkItemId',
-      lookup: workItem
-    },
-    {
-      key: LEGACY_APPLICATION,
-      back: (_document, id) => legacyApplication(id)
-    },
+    { key: WORK_ITEM, path: 'caseManagementWorkItemId', lookup: workItem },
+    { key: LEGACY_APPLICATION, lookup: legacyApplication, panelOnly: true },
     {
       key: 'Accreditations',
-      back: (_document, id) => accreditationsWhere('applicationId')(id)
+      lookup: accreditationsWhere('applicationId'),
+      panelOnly: true
     },
     { key: REGISTRATION, path: 'registrationId', lookup: registration },
     {
       key: ORGANISATION,
       path: 'reExOrganisationId',
       lookup: organisationByReExId
+    },
+    // The sites it proposed (Tom's decision 4).
+    {
+      key: OVERSEAS_SITES,
+      lookup: overseasSitesWhere('proposedByApplicationId'),
+      panelOnly: true
     }
   ],
   registrations: [
@@ -611,22 +661,33 @@ export const OPERATOR_JOURNEY_LINKS = {
     },
     {
       key: 'Operator applications',
-      back: (_document, id) => applicationsWhere('registrationId')(id)
+      lookup: applicationsWhere('registrationId'),
+      panelOnly: true
     },
     {
       key: 'Accreditations',
-      back: (_document, id) => accreditationsWhere('registrationId')(id)
+      lookup: accreditationsWhere('registrationId'),
+      panelOnly: true
     },
     {
-      key: 'Overseas reprocessing sites',
-      back: (_document, id) => overseasSitesWhere('registrationId')(id)
+      key: OVERSEAS_SITES,
+      lookup: overseasSitesWhere('registrationId'),
+      panelOnly: true
+    },
+    // The work items naming its number (Tom's decision 6): none without one.
+    {
+      key: WORK_ITEMS,
+      path: 'registrationNumber',
+      lookup: workItemsWhere('registrationNumber'),
+      panelOnly: true
     }
   ],
   'overseas-sites': [
     { key: REGISTRATION, path: 'registrationId', lookup: registration },
     {
       key: 'Accreditations',
-      back: (_document, id) => accreditationsWhere('overseasSiteId')(id)
+      lookup: accreditationsWhere('overseasSiteId'),
+      panelOnly: true
     },
     {
       key: 'Proposed by application',
@@ -637,12 +698,21 @@ export const OPERATOR_JOURNEY_LINKS = {
   organisations: [
     {
       key: 'Registrations',
-      back: (_document, id) => registrationsWhere('organisationId')(id)
+      lookup: registrationsWhere('organisationId'),
+      panelOnly: true
     },
     {
       key: 'Operator applications',
-      back: (document) =>
-        applicationsWhere('reExOrganisationId')(document.reExOrganisationId)
+      path: 'reExOrganisationId',
+      lookup: applicationsWhere('reExOrganisationId'),
+      panelOnly: true
+    },
+    // The work items naming its ReEx organisation id (Tom's decision 6).
+    {
+      key: WORK_ITEMS,
+      path: 'reExOrganisationId',
+      lookup: workItemsWhere('operatorOrganisationId'),
+      panelOnly: true
     }
   ]
 }
@@ -656,10 +726,7 @@ export const OPERATOR_JOURNEY_LINKS = {
  */
 export const LEGACY_APPLICATION_LINKS = [
   { key: WORK_ITEM, path: 'caseManagementWorkItemId', lookup: workItem },
-  {
-    key: OPERATOR_APPLICATION,
-    back: (_document, id) => application(id)
-  },
+  { key: OPERATOR_APPLICATION, lookup: application, panelOnly: true },
   { key: REGISTRATION, path: 'registrationEntityId', lookup: registration },
   {
     key: ACCREDITATION,
@@ -685,9 +752,10 @@ export const LEGACY_APPLICATION_LINKS = [
 export const workItemLinks = (references, legacy) => [
   {
     key: OPERATOR_APPLICATION,
-    back: (_workItem, id) => applicationsForWorkItem(id)
+    lookup: applicationsForWorkItem,
+    panelOnly: true
   },
-  { key: LEGACY_APPLICATION, back: () => legacy },
+  { key: LEGACY_APPLICATION, fixed: legacy },
   // In the document only: the id the operator backend sent, which is its
   // Legacy application's `_id`.
   {

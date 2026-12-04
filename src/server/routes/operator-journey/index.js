@@ -103,7 +103,10 @@ async function lookup(
   if (recordId === undefined) {
     return { key, reference: true }
   }
-  const result = await resolve(operatorJourneyRecord(typeValue)(recordId))
+  // An id that cannot be one is a failure the Linked records panel logs, with
+  // its field, as it looks up the same id.
+  const asked = operatorJourneyRecord(typeValue)(recordId)
+  const result = asked ? await resolve(asked) : { ok: false }
   if (!result.ok) {
     return { key, unavailable: true }
   }
@@ -244,10 +247,10 @@ async function recordPage({ type, page, recordId, record }, context) {
   const versions = versionList && maskPersonalData(versionList.versions)
   const resolve = linkResolver(context)
   const links = OPERATOR_JOURNEY_LINKS[type.value]
-  const [details, linked, linkFor] = await Promise.all([
+  const [details, linked, documentLinked] = await Promise.all([
     coreDetails({ type, page, recordId, document, versions }, resolve, logger),
     linkedRecordsPanel(links, { document, id: recordId }, resolve),
-    documentLinks(links, shown, resolve)
+    documentLinks(links, { document: shown, id: recordId }, resolve)
   ])
   const title = referenceOf(page, document) ?? recordId
   return {
@@ -259,13 +262,13 @@ async function recordPage({ type, page, recordId, record }, context) {
       ...details
         .filter(({ unavailable }) => unavailable)
         .map(({ key }) => lookupUnavailableText(key)),
-      ...(panelUnavailable(linked)
+      ...(panelUnavailable(linked) || documentLinked.unavailable
         ? [`${LINKED_RECORDS_UNAVAILABLE} Try again later.`]
         : [])
     ],
     details,
     linked,
-    lines: documentLines(shown, linkFor),
+    lines: documentLines(shown, documentLinked.linkFor),
     ...(versions && {
       caption: versionCaption(shownVersion, versionList.totalVersions),
       documentTab: shownVersion.isCurrent

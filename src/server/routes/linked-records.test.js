@@ -120,7 +120,7 @@ const records = () => ({
     row(
       SITE,
       { orsId: 'ORS-001', status: 'Active' },
-      { registrationId: REGISTRATION }
+      { registrationId: REGISTRATION, proposedByApplicationId: APPLICATION }
     )
   ],
   organisations: [
@@ -134,7 +134,8 @@ const LINK_FILTERS = [
   'overseasSiteId',
   'organisationId',
   'reExOrganisationId',
-  'caseManagementWorkItemId'
+  'caseManagementWorkItemId',
+  'proposedByApplicationId'
 ]
 
 // Answers an Operator journey search as the backend would: by id, by a
@@ -171,31 +172,41 @@ function operatorJourneyBackend(held = records(), { pageSize = 1 } = {}) {
   }
 }
 
-// Answers management-be's work item search by its exact accreditationNumber
-// filter, as it matches it: payload.accreditationId (a re-accreditation) or
-// payload.accreditationReference (an overseas site change), one work item a
-// page. It sends back the slim item, without either field.
+// What each of management-be's exact work item filters matches, as it
+// matches them.
+const WORK_ITEM_FILTERS = {
+  accreditationNumber: ({ payload }) => [
+    payload.accreditationId,
+    payload.accreditationReference
+  ],
+  registrationNumber: ({ payload }) => [
+    payload.registrationNumber,
+    payload.registrationReference
+  ],
+  operatorOrganisationId: ({ payload }) => [payload.operatorOrganisationId]
+}
+
+// Answers management-be's work item search by its exact filters, one work
+// item a page, each as the slim item it sends: payload.applicationReference,
+// operatorOrganisationId and organisationName only.
 const workItemSearch = (items) => (request) => {
   const params = new URL(request.url).searchParams
-  const number = params.get('accreditationNumber')
-  const matching = items.filter(
-    ({ payload }) =>
-      payload.accreditationId === number ||
-      payload.accreditationReference === number
+  const [name, valuesOf] = Object.entries(WORK_ITEM_FILTERS).find(([n]) =>
+    params.has(n)
+  )
+  const matching = items.filter((item) =>
+    valuesOf(item).includes(params.get(name))
   )
   const page = Number(params.get('page'))
   return HttpResponse.json({
-    items: matching
-      .slice(page - 1, page)
-      .map(
-        ({
-          payload: { accreditationId, accreditationReference, ...slim },
-          ...item
-        }) => ({
-          ...item,
-          payload: slim
-        })
-      ),
+    items: matching.slice(page - 1, page).map(({ payload, ...item }) => ({
+      ...item,
+      payload: {
+        applicationReference: payload.applicationReference,
+        operatorOrganisationId: payload.operatorOrganisationId,
+        organisationName: payload.organisationName
+      }
+    })),
     totalCount: matching.length,
     page,
     pageSize: Number(params.get('pageSize'))
@@ -476,7 +487,7 @@ describe('Linked records (RA-755)', () => {
       )
     })
 
-    test('asks for no work items for a number management-be could not take', async () => {
+    test('says the work items are unavailable, asks for none, and logs it, for a number management-be could not take', async () => {
       serveVersioned(
         'accreditations',
         ACCREDITATION,
@@ -487,8 +498,65 @@ describe('Linked records (RA-755)', () => {
 
       const { $ } = await get(PAGE)
 
-      expect(panel($)[0]).toEqual(['Case management work items', 'None'])
+      expect(panel($)[0]).toEqual(['Case management work items', 'Unavailable'])
+      expect(bannerText($)).toContain('Some linked records are unavailable')
       expect(workItemRequests.workItems).toHaveLength(0)
+      expect(logs.filter(({ level }) => level === 'error')).toEqual([
+        expect.objectContaining({
+          fields: {
+            record: { id: ACCREDITATION },
+            field: 'accreditationNumber'
+          },
+          message:
+            'Linked records: accreditationNumber holds a value that is not one it can look up'
+        })
+      ])
+    })
+
+    test('stops, says the work items are unavailable and logs it, when management-be sends the same page whatever page is asked for', async () => {
+      serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const workItemRequests = useLinkedWorkItems({
+        workItems: () =>
+          HttpResponse.json({
+            items: [WORK_ITEMS[0]],
+            totalCount: 250,
+            page: 1,
+            pageSize: 100
+          })
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[0]).toEqual(['Case management work items', 'Unavailable'])
+      expect(workItemRequests.workItems).toHaveLength(2)
+      expect(errorLogs(logs)).toEqual([
+        `${MANAGEMENT_BE} GET /work-items returned fewer work items than its total`
+      ])
+    })
+
+    test('stops once it has asked for every page, and says so, when management-be keeps reporting more', async () => {
+      serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const workItemRequests = useLinkedWorkItems({
+        workItems: (request) => {
+          const page = Number(new URL(request.url).searchParams.get('page'))
+          return HttpResponse.json({
+            items: [WORK_ITEMS[page - 1]],
+            totalCount: page * 2,
+            page,
+            pageSize: 100
+          })
+        }
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[0]).toEqual(['Case management work items', 'Unavailable'])
+      expect(workItemRequests.workItems).toHaveLength(2)
+      expect(errorLogs(logs)).toEqual([
+        `${MANAGEMENT_BE} GET /work-items returned fewer work items than its total`
+      ])
     })
 
     test('says None, not "Not found", when no work item holds its number', async () => {
@@ -542,6 +610,31 @@ describe('Linked records (RA-755)', () => {
       expect(panel($)[0]).toEqual(['Case management work items', 'Unavailable'])
       expect(errorLogs(logs)).toEqual([
         `${MANAGEMENT_BE} GET /work-items returned fewer work items than its total`
+      ])
+    })
+
+    test('says the registration is unavailable, in the core details and the panel, and logs it, for a registration id that is not an ObjectId', async () => {
+      serveVersioned(
+        'accreditations',
+        ACCREDITATION,
+        accreditationDocument({ registrationId: { $oid: 'not-an-object-id' } })
+      )
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[3]).toEqual(['Registration', 'Unavailable'])
+      expect(
+        $('[data-testid="core-details"] dt')
+          .filter((_i, dt) => $(dt).text().trim() === 'Registration number')
+          .next('dd')
+          .text()
+      ).toContain('Unavailable')
+      expect(documentText($)).toContain(
+        '"registrationId": ObjectId("not-an-object-id"),'
+      )
+      expect(errorLogs(logs)).toEqual([
+        'Linked records: registrationId holds a value that is not one it can look up'
       ])
     })
 
@@ -604,7 +697,8 @@ describe('Linked records (RA-755)', () => {
         ['Legacy application', APPLICATION],
         ['Accreditations', ACCREDITATION_NUMBER],
         ['Registration', REGISTRATION_NUMBER],
-        ['Organisation', '500112']
+        ['Organisation', '500112'],
+        ['Overseas reprocessing sites', 'ORS-001']
       ])
       // A draft Legacy application is linked by its _id.
       expect(panelLinks($)[1]).toEqual([
@@ -614,6 +708,11 @@ describe('Linked records (RA-755)', () => {
       expect(panelLinks($)[4]).toEqual([
         '500112',
         ojHref('organisations', ORGANISATION)
+      ])
+      // The sites it proposed (Tom's decision 4).
+      expect(panelLinks($)[5]).toEqual([
+        'ORS-001',
+        ojHref('overseas-sites', SITE)
       ])
       expect(documentLinksOf($)).toEqual([
         [`ObjectId("${REGISTRATION}")`, ojHref('registrations', REGISTRATION)],
@@ -654,7 +753,8 @@ describe('Linked records (RA-755)', () => {
         ['Legacy application', `${APPLICATION} Not found`],
         ['Accreditations', ACCREDITATION_NUMBER],
         ['Registration', 'None'],
-        ['Organisation', 'None']
+        ['Organisation', 'None'],
+        ['Overseas reprocessing sites', 'ORS-001']
       ])
       expect(documentText($)).toContain(
         `"caseManagementWorkItemId": UUID("${WORK_ITEM_ID}") Not found`
@@ -730,6 +830,21 @@ describe('Linked records (RA-755)', () => {
         )
       )
       useLinkedRecords({ operatorJourney: operatorJourneyBackend(held) })
+      // A re-accreditation and an overseas site change naming its number
+      // (Tom's decision 6).
+      useLinkedWorkItems({
+        workItems: workItemSearch([
+          workItem(
+            { id: WORK_ITEM_ID },
+            { registrationNumber: REGISTRATION_NUMBER }
+          ),
+          workItem(
+            { id: ADD_ORS_WORK_ITEM, typeId: 'add-overseas-site' },
+            { registrationReference: REGISTRATION_NUMBER }
+          ),
+          workItem({ id: OTHER_WORK_ITEM }, { registrationNumber: 'R1' })
+        ])
+      })
 
       const { $ } = await get(ojHref('registrations', REGISTRATION))
 
@@ -738,10 +853,44 @@ describe('Linked records (RA-755)', () => {
         ['Operator applications', APPLICATION_REFERENCE],
         ['Accreditations', ACCREDITATION_NUMBER],
         // A site with no ORS ID yet by its id, as the search shows it.
-        ['Overseas reprocessing sites', 'ORS-001 6650f1c2a1b2c3d4e5f60b03']
+        ['Overseas reprocessing sites', 'ORS-001 6650f1c2a1b2c3d4e5f60b03'],
+        ['Case management work items', `${WORK_ITEM_ID} ${ADD_ORS_WORK_ITEM}`]
       ])
       expect(documentLinksOf($)).toEqual([
         [`ObjectId("${ORGANISATION}")`, ojHref('organisations', ORGANISATION)]
+      ])
+    })
+
+    test('asks for no work items for a registration with no number yet', async () => {
+      serveVersioned('registrations', REGISTRATION, {
+        status: 'Created',
+        registrationNumber: '',
+        material: 'Plastic'
+      })
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const workItemRequests = useLinkedWorkItems()
+
+      const { $ } = await get(ojHref('registrations', REGISTRATION))
+
+      expect(panel($)[4]).toEqual(['Case management work items', 'None'])
+      expect(workItemRequests.workItems).toHaveLength(0)
+    })
+
+    test('says its work items are unavailable, not "None", when management-be cannot be read, and logs it', async () => {
+      serveVersioned('registrations', REGISTRATION, {
+        status: 'Approved',
+        registrationNumber: REGISTRATION_NUMBER,
+        material: 'Plastic'
+      })
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      useLinkedWorkItems({ workItems: () => problem(503) })
+
+      const { $ } = await get(ojHref('registrations', REGISTRATION))
+
+      expect(panel($)[4]).toEqual(['Case management work items', 'Unavailable'])
+      expect(bannerText($)).toContain('Some linked records are unavailable')
+      expect(errorLogs(logs)).toEqual([
+        `${MANAGEMENT_BE} GET /work-items returned 503`
       ])
     })
 
@@ -767,7 +916,8 @@ describe('Linked records (RA-755)', () => {
         ['Organisation', '500112'],
         ['Operator applications', 'None'],
         ['Accreditations', 'None'],
-        ['Overseas reprocessing sites', 'None']
+        ['Overseas reprocessing sites', 'None'],
+        ['Case management work items', 'None']
       ])
       expect(text($('[data-testid="linked-records"]'))).not.toContain(
         'Not found'
@@ -849,12 +999,49 @@ describe('Linked records (RA-755)', () => {
         })
       )
       useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const workItemRequests = useLinkedWorkItems({
+        workItems: workItemSearch([
+          workItem(
+            { id: WORK_ITEM_ID },
+            { operatorOrganisationId: REEX_ORGANISATION }
+          ),
+          workItem(
+            { id: OTHER_WORK_ITEM },
+            { operatorOrganisationId: '500112' }
+          )
+        ])
+      })
 
       const { $ } = await get(ojHref('organisations', ORGANISATION))
 
       expect(panel($)).toEqual([
         ['Registrations', REGISTRATION_NUMBER],
-        ['Operator applications', APPLICATION_REFERENCE]
+        ['Operator applications', APPLICATION_REFERENCE],
+        // The work items naming its ReEx organisation id (Tom's decision 6).
+        ['Case management work items', WORK_ITEM_ID]
+      ])
+      expect(
+        workItemRequests.workItems.map((request) =>
+          new URL(request.url).searchParams.getAll('operatorOrganisationId')
+        )
+      ).toEqual([[REEX_ORGANISATION]])
+    })
+
+    test('says its work items are unavailable when management-be cannot be read, and logs it', async () => {
+      useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
+        HttpResponse.json({
+          _id: { $oid: ORGANISATION },
+          reExOrganisationId: REEX_ORGANISATION
+        })
+      )
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      useLinkedWorkItems({ workItems: () => problem(500) })
+
+      const { $ } = await get(ojHref('organisations', ORGANISATION))
+
+      expect(panel($)[2]).toEqual(['Case management work items', 'Unavailable'])
+      expect(errorLogs(logs)).toEqual([
+        `${MANAGEMENT_BE} GET /work-items returned 500`
       ])
     })
   })
@@ -914,6 +1101,33 @@ describe('Linked records (RA-755)', () => {
       ])
       expect($('[data-testid="linked-records"] a')).toHaveLength(0)
       expect(documentText($)).toContain('"caseManagementWorkItemId": null,')
+    })
+
+    test('says a work item id and a registration id that could not be ones are unavailable, leaves them as text, and logs each', async () => {
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      useFakeRecord(() =>
+        HttpResponse.json(
+          stored({
+            caseManagementWorkItemId: 'not-a-guid',
+            registrationEntityId: 'not-an-object-id'
+          })
+        )
+      )
+      const workItemRequests = useLinkedWorkItems()
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[0]).toEqual(['Case management work item', 'Unavailable'])
+      expect(panel($)[2]).toEqual(['Registration', 'Unavailable'])
+      expect(bannerText($)).toContain('Some linked records are unavailable')
+      expect(documentText($)).toContain(
+        '"caseManagementWorkItemId": "not-a-guid",'
+      )
+      expect(workItemRequests.workItem).toHaveLength(0)
+      expect(errorLogs(logs).sort()).toEqual([
+        'Linked records: caseManagementWorkItemId holds a value that is not one it can look up',
+        'Linked records: registrationEntityId holds a value that is not one it can look up'
+      ])
     })
 
     test('keeps the page and says so when linked records cannot be read, and logs it', async () => {
@@ -1003,45 +1217,107 @@ describe('Linked records (RA-755)', () => {
       expect(bannerText($)).toBe('')
     })
 
-    test('marks numbers and ids no record has "Not found", and links nothing for a value that could not be an id (AC05)', async () => {
+    const notInLegacy = (request) =>
+      HttpResponse.json({
+        items: [
+          {
+            workItemId: new URL(request.url).searchParams.get('workItemId'),
+            found: false,
+            applicationId: null,
+            applicationStatus: null
+          }
+        ]
+      })
+
+    test('marks a number no record has "Not found", in the panel and the document (AC05)', async () => {
       useFakeWorkItem({
         workItem: () =>
-          reAccreditation({
-            accreditationId: 'A27ER9999999999PL',
-            registrationNumber: '  ',
-            operatorOrganisationId: 'org\u0007id',
-            operatorApplicationId: 'not-an-id'
-          }),
-        statuses: (request) =>
-          HttpResponse.json({
-            items: [
-              {
-                workItemId: new URL(request.url).searchParams.get('workItemId'),
-                found: false,
-                applicationId: null,
-                applicationStatus: null
-              }
-            ]
-          })
+          reAccreditation({ accreditationId: 'A27ER9999999999PL' }),
+        statuses: notInLegacy
       })
       useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
 
       const { $ } = await get(PAGE)
 
-      expect(panel($)).toEqual([
-        ['Operator application', APPLICATION_REFERENCE],
-        ['Legacy application', 'None'],
-        ['Accreditation', 'A27ER9999999999PL Not found'],
-        ['Registration', 'None'],
-        ['Organisation', 'None']
+      expect(panel($)[2]).toEqual([
+        'Accreditation',
+        'A27ER9999999999PL Not found'
       ])
-      expect(documentLinksOf($)).toEqual([[WORK_ITEM_ID, PAGE]])
       expect(documentText($)).toContain(
         '"accreditationId": "A27ER9999999999PL" Not found'
+      )
+      expect(bannerText($)).toBe('')
+    })
+
+    test('says None, and asks nothing, for a blank registration number', async () => {
+      useFakeWorkItem({
+        workItem: () => reAccreditation({ registrationNumber: '  ' }),
+        statuses: notInLegacy
+      })
+      const backend = useLinkedRecords({
+        operatorJourney: operatorJourneyBackend()
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[3]).toEqual(['Registration', 'None'])
+      expect(
+        backend.operatorJourney.filter((request) =>
+          request.url.includes('/registrations?')
+        )
+      ).toHaveLength(0)
+      expect(errorLogs(logs)).toEqual([])
+    })
+
+    test('says the organisation is unavailable, leaves the id as text and logs it, for an organisation id it could not look up', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          reAccreditation({ operatorOrganisationId: 'org\u0007id' }),
+        statuses: notInLegacy
+      })
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[4]).toEqual(['Organisation', 'Unavailable'])
+      expect(bannerText($)).toContain('Some linked records are unavailable')
+      expect(documentText($)).toContain(
+        '"operatorOrganisationId": "org\\u0007id",\n'
+      )
+      expect(logs.filter(({ level }) => level === 'error')).toEqual([
+        expect.objectContaining({
+          fields: {
+            record: { id: WORK_ITEM_ID },
+            field: 'payload.operatorOrganisationId'
+          },
+          message:
+            'Linked records: payload.operatorOrganisationId holds a value that is not one it can look up'
+        })
+      ])
+    })
+
+    test('leaves an operator application id that could not be one as text, says so in the banner and logs it', async () => {
+      useFakeWorkItem({
+        workItem: () => reAccreditation({ operatorApplicationId: 'not-an-id' }),
+        statuses: notInLegacy
+      })
+      const backend = useLinkedRecords({
+        operatorJourney: operatorJourneyBackend()
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(documentLinksOf($)).not.toContainEqual(
+        expect.arrayContaining(['not-an-id'])
       )
       expect(documentText($)).toContain(
         '"operatorApplicationId": "not-an-id"\n'
       )
+      expect(bannerText($)).toContain('Some linked records are unavailable')
+      expect(backend.legacy).toHaveLength(0)
+      expect(errorLogs(logs)).toEqual([
+        'Linked records: payload.operatorApplicationId holds a value that is not one it can look up'
+      ])
     })
 
     test('says the Legacy application is unavailable, not "Not found", when Legacy cannot be read', async () => {

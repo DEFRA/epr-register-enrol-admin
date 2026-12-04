@@ -82,9 +82,9 @@ export const accreditationApplications = {
           // (RA-755, Tom's decision for the Legacy Record page).
           const resolve = linkResolver({ user, logger: request.logger })
           const record = { document, id: document._id.$oid }
-          const [linked, linkFor] = await Promise.all([
+          const [linked, documentLinked] = await Promise.all([
             linkedRecordsPanel(LEGACY_APPLICATION_LINKS, record, resolve),
-            documentLinks(LEGACY_APPLICATION_LINKS, document, resolve)
+            documentLinks(LEGACY_APPLICATION_LINKS, record, resolve)
           ])
           return h
             .view('accreditation-applications/record', {
@@ -94,9 +94,9 @@ export const accreditationApplications = {
               details: coreDetails(document),
               linked,
               linkedUnavailable:
-                panelUnavailable(linked) &&
+                (panelUnavailable(linked) || documentLinked.unavailable) &&
                 `${LINKED_RECORDS_UNAVAILABLE} Try again later.`,
-              lines: documentLines(document, linkFor)
+              lines: documentLines(document, documentLinked.linkFor)
             })
             .header('cache-control', 'no-store')
         }

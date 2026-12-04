@@ -133,14 +133,17 @@ async function linksOf(workItem, legacy, context) {
     legacyLookup
   )
   const resolve = linkResolver(context)
-  const [linked, linkFor] = await Promise.all([
-    linkedRecordsPanel(specs, { document: workItem, id: workItem.id }, resolve),
-    documentLinks(specs, workItem, resolve)
+  const record = { document: workItem, id: workItem.id }
+  const [linked, documentLinked] = await Promise.all([
+    linkedRecordsPanel(specs, record, resolve),
+    documentLinks(specs, record, resolve)
   ])
   const ownLink = { href: workItemHref(workItem.id) }
   return {
     linked,
-    linkFor: (path, value) => (path === 'id' ? ownLink : linkFor(path, value))
+    unavailable: panelUnavailable(linked) || documentLinked.unavailable,
+    linkFor: (path, value) =>
+      path === 'id' ? ownLink : documentLinked.linkFor(path, value)
   }
 }
 
@@ -204,12 +207,12 @@ function regulatorFor(type, { visible, stateNames, priorYear, tab }, logger) {
   )
 }
 
-const failures = ({ states, priorYear, legacy, linked }) =>
+const failures = ({ states, priorYear, legacy, links }) =>
   [
     !states.ok && 'states',
     !priorYear.ok && 'priorYear',
     !legacy.ok && 'legacy',
-    panelUnavailable(linked) && 'linked'
+    links.unavailable && 'linked'
   ].filter(Boolean)
 
 // The page of a work item management-be has, asked for by its own ID.
@@ -242,7 +245,7 @@ async function shownWorkItem(request, h, { stored, states, audit }) {
     priorYearFor(workItem, tab, user, logger),
     legacyApplicationFor(workItem, logger)
   ])
-  const { linked, linkFor } = await linksOf(workItem, legacy, { user, logger })
+  const links = await linksOf(workItem, legacy, { user, logger })
 
   return workItemPage(
     h,
@@ -254,8 +257,8 @@ async function shownWorkItem(request, h, { stored, states, audit }) {
         { stateNames, applicationHref: legacy.href },
         logger
       ),
-      linked,
-      lines: jsonLines(workItem, linkFor),
+      linked: links.linked,
+      lines: jsonLines(workItem, links.linkFor),
       notes: {
         shown: showNotes,
         href: notesHref(id, request.query.tab, !showNotes)
@@ -266,7 +269,7 @@ async function shownWorkItem(request, h, { stored, states, audit }) {
         logger
       )
     },
-    failures({ states, priorYear, legacy, linked })
+    failures({ states, priorYear, legacy, links })
   )
 }
 

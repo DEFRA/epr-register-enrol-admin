@@ -93,6 +93,9 @@ export function idOf(value) {
     : undefined
 }
 
+// What follows an array's field in a path, for its items.
+const ARRAY_ITEMS = '[]'
+
 /**
  * Every value at a field's path in a document: one, or one for each item of
  * an array on the way (`accreditationOverseasSites[].overseasSiteId`), as
@@ -106,8 +109,8 @@ export function valuesAt(document, path) {
   return path.split('.').reduce(
     (values, key) =>
       values.flatMap((value) => {
-        const isArray = key.endsWith('[]')
-        const inner = value?.[isArray ? key.slice(0, -2) : key]
+        const isArray = key.endsWith(ARRAY_ITEMS)
+        const inner = value?.[isArray ? key.slice(0, -ARRAY_ITEMS.length) : key]
         if (inner === undefined) {
           return []
         }
@@ -155,7 +158,7 @@ function linesOf(document, { numberedEnums, typedValue, link }) {
       walkEntries(
         value.map((item) => [undefined, item]),
         depth + 1,
-        { arrayKey: enumKey, path: `${path}[]` }
+        { arrayKey: enumKey, path: `${path}${ARRAY_ITEMS}` }
       )
       return add(depth, undefined, ']', 'punctuation')
     }

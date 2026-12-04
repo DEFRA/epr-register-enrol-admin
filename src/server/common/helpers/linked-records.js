@@ -63,6 +63,8 @@ const isValid = (schema, value) =>
 
 const found = (records) => ({ ok: true, records })
 
+const APPLICATIONS = 'accreditation-applications'
+
 const typeOf = (value) => RECORD_TYPES.find((type) => type.value === value)
 
 // Every item a search has, page by page, never only the first page. A page
@@ -363,7 +365,7 @@ export const registrationsWhere = (name) =>
   operatorJourneyRecordsWhere('registrations', name, OBJECT_ID)
 export const applicationsWhere = (name) =>
   operatorJourneyRecordsWhere(
-    'accreditation-applications',
+    APPLICATIONS,
     name,
     name === 'reExOrganisationId' ? REEX_ORGANISATION_ID : OBJECT_ID
   )
@@ -382,7 +384,7 @@ export const overseasSitesWhere = (name) =>
  */
 export const applicationsForWorkItem = (id) =>
   operatorJourneyRecordsWhere(
-    'accreditation-applications',
+    APPLICATIONS,
     'caseManagementWorkItemId',
     GUID
   )(id)
@@ -460,7 +462,7 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
           key: spec.key,
           links: [...links.values()],
           notFound: lookups
-            .filter((lookup, i) => results[i].ok && !results[i].records.length)
+            .filter((_lookup, i) => results[i].ok && !results[i].records.length)
             .map(({ name }) => name),
           unavailable: results.some(({ ok }) => !ok)
         }
@@ -521,7 +523,7 @@ const ORGANISATION = 'Organisation'
 const WORK_ITEM = 'Case management work item'
 
 const registration = operatorJourneyRecord('registrations')
-const application = operatorJourneyRecord('accreditation-applications')
+const application = operatorJourneyRecord(APPLICATIONS)
 
 /**
  * What each Operator journey record type links to (Tom's decisions,
@@ -551,7 +553,7 @@ export const OPERATOR_JOURNEY_LINKS = {
       lookup: operatorJourneyRecord('overseas-sites')
     }
   ],
-  'accreditation-applications': [
+  [APPLICATIONS]: [
     {
       key: WORK_ITEM,
       path: 'caseManagementWorkItemId',

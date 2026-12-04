@@ -131,9 +131,13 @@ const workItemsSchema = (limit) =>
  * @param {string[]} criteria.material
  * @param {'true' | 'false'} [criteria.assigned]
  * @param {'true' | 'false'} [criteria.archived]
+ * @param {string} [criteria.accreditationNumber] only the work items for this
+ *   accreditation number, exactly (RA-755: `payload.accreditationId` or
+ *   `payload.accreditationReference`, whatever the type)
  * @returns {URLSearchParams}
  */
 export function workItemCriteriaParams({
+  accreditationNumber,
   q,
   stateId,
   typeId,
@@ -143,6 +147,9 @@ export function workItemCriteriaParams({
   archived
 }) {
   const params = new URLSearchParams()
+  if (accreditationNumber) {
+    params.append('accreditationNumber', accreditationNumber)
+  }
   if (q) {
     params.append('q', q)
   }

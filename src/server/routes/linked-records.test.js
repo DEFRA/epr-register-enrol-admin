@@ -171,26 +171,46 @@ function operatorJourneyBackend(held = records(), { pageSize = 1 } = {}) {
   }
 }
 
-// Answers RA-751's work item search by "contains" on the accreditation
-// number, one work item a page.
+// Answers management-be's work item search by its exact accreditationNumber
+// filter, as it matches it: payload.accreditationId (a re-accreditation) or
+// payload.accreditationReference (an overseas site change), one work item a
+// page. It sends back the slim item, without either field.
 const workItemSearch = (items) => (request) => {
   const params = new URL(request.url).searchParams
-  const q = params.get('q')
-  const matching = items.filter((item) =>
-    item.payload.accreditationId?.includes(q)
+  const number = params.get('accreditationNumber')
+  const matching = items.filter(
+    ({ payload }) =>
+      payload.accreditationId === number ||
+      payload.accreditationReference === number
   )
   const page = Number(params.get('page'))
   return HttpResponse.json({
-    items: matching.slice(page - 1, page),
+    items: matching
+      .slice(page - 1, page)
+      .map(
+        ({
+          payload: { accreditationId, accreditationReference, ...slim },
+          ...item
+        }) => ({
+          ...item,
+          payload: slim
+        })
+      ),
     totalCount: matching.length,
     page,
     pageSize: Number(params.get('pageSize'))
   })
 }
 
+const ADD_ORS_WORK_ITEM = '0b6e2b1a-1111-4c3d-8e9f-000000000004'
+
 const WORK_ITEMS = [
   workItem({ id: WORK_ITEM_ID }, { accreditationId: ACCREDITATION_NUMBER }),
   workItem({ id: OTHER_WORK_ITEM }, { accreditationId: ACCREDITATION_NUMBER }),
+  workItem(
+    { id: ADD_ORS_WORK_ITEM, typeId: 'add-overseas-site' },
+    { accreditationReference: ACCREDITATION_NUMBER }
+  ),
   workItem(
     { id: '0b6e2b1a-1111-4c3d-8e9f-000000000003' },
     { accreditationId: `${ACCREDITATION_NUMBER}2` }
@@ -305,7 +325,7 @@ describe('Linked records (RA-755)', () => {
   describe('on an accreditation’s page (AC01)', () => {
     const PAGE = ojHref('accreditations', ACCREDITATION)
 
-    test('lists its work items, operator application, registration and overseas reprocessing sites under the core details', async () => {
+    test('lists its work items of every type (a re-accreditation and an overseas site change alike), operator application, registration and overseas reprocessing sites under the core details', async () => {
       serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend(),
@@ -322,7 +342,10 @@ describe('Linked records (RA-755)', () => {
         ).text()
       ).toBe('Linked records')
       expect(panel($)).toEqual([
-        ['Case management work items', `${WORK_ITEM_ID} ${OTHER_WORK_ITEM}`],
+        [
+          'Case management work items',
+          `${WORK_ITEM_ID} ${OTHER_WORK_ITEM} ${ADD_ORS_WORK_ITEM}`
+        ],
         ['Operator application', APPLICATION_REFERENCE],
         ['Legacy application', APPLICATION_REFERENCE],
         ['Registration', REGISTRATION_NUMBER],
@@ -333,6 +356,7 @@ describe('Linked records (RA-755)', () => {
       expect(panelLinks($)).toEqual([
         [WORK_ITEM_ID, `/work-items/${WORK_ITEM_ID}`],
         [OTHER_WORK_ITEM, `/work-items/${OTHER_WORK_ITEM}`],
+        [ADD_ORS_WORK_ITEM, `/work-items/${ADD_ORS_WORK_ITEM}`],
         [
           APPLICATION_REFERENCE,
           ojHref('accreditation-applications', APPLICATION)
@@ -416,6 +440,54 @@ describe('Linked records (RA-755)', () => {
         ['Registration', REGISTRATION_NUMBER],
         ['Overseas reprocessing sites', 'None']
       ])
+      expect(workItemRequests.workItems).toHaveLength(0)
+    })
+
+    test('asks management-be for every work item with exactly its number, archived ones included', async () => {
+      serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const workItemRequests = useLinkedWorkItems({
+        workItems: workItemSearch(WORK_ITEMS)
+      })
+
+      await get(PAGE)
+
+      expect(
+        workItemRequests.workItems.map((request) => {
+          const params = new URL(request.url).searchParams
+          return [
+            params.getAll('accreditationNumber'),
+            params.get('page'),
+            params.get('pageSize'),
+            params.has('q'),
+            params.has('archived'),
+            params.has('includeArchived')
+          ]
+        })
+      ).toEqual(
+        ['1', '2', '3'].map((page) => [
+          [ACCREDITATION_NUMBER],
+          page,
+          '100',
+          false,
+          false,
+          false
+        ])
+      )
+    })
+
+    test('asks for no work items for a number management-be could not take', async () => {
+      serveVersioned(
+        'accreditations',
+        ACCREDITATION,
+        accreditationDocument({ accreditationNumber: 'A'.repeat(51) })
+      )
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const workItemRequests = useLinkedWorkItems()
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[0]).toEqual(['Case management work items', 'None'])
       expect(workItemRequests.workItems).toHaveLength(0)
     })
 

@@ -310,29 +310,39 @@ export function workItem(id) {
   }
 }
 
+// An accreditation number as management-be's accreditationNumber filter
+// takes it: at most 50 characters, no control characters.
+const ACCREDITATION_NUMBER = Joi.string()
+  .max(50)
+  .pattern(/^\P{Cc}+$/u)
+
 /**
- * Every case management work item whose `payload.accreditationId` is an
- * accreditation's number (Tom's decision, RA-755 AC01): RA-751's search
- * for the number (`GET /work-items?q=`, which matches it by "contains",
- * among other fields) narrowed here to the work items holding it exactly,
- * every page of them.
+ * Every case management work item for an accreditation's number, whatever
+ * its type (Tom's decisions, RA-755 AC01): a re-accreditation holds it as
+ * `payload.accreditationId`, an overseas site change as
+ * `payload.accreditationReference`. management-be's `GET /work-items`
+ * filter `accreditationNumber` matches either exactly; with no `archived`
+ * filter it leaves none out, and every page of them is read.
  *
  * @param {string} accreditationNumber
  * @returns {Lookup | undefined}
  */
 export function workItemsForAccreditation(accreditationNumber) {
   // None yet, or a blank one, which the search shows as not held (RA-753).
-  if (!isHeld(accreditationNumber)) {
+  if (
+    !isHeld(accreditationNumber) ||
+    !isValid(ACCREDITATION_NUMBER, accreditationNumber)
+  ) {
     return undefined
   }
   return {
-    key: `work-items accreditationId=${accreditationNumber}`,
+    key: `work-items accreditationNumber=${accreditationNumber}`,
     async find({ user, logger }) {
       const result = await allPages(
         (page) =>
           searchWorkItems(
             {
-              q: accreditationNumber,
+              accreditationNumber,
               stateId: [],
               typeId: [],
               nation: [],
@@ -347,16 +357,11 @@ export function workItemsForAccreditation(accreditationNumber) {
         `${MANAGEMENT_BE} GET /work-items returned fewer work items than its total`,
         logger
       )
-      if (!result.ok) {
-        return result
-      }
-      return found(
-        result.items
-          .filter(
-            (item) => item.payload.accreditationId === accreditationNumber
+      return result.ok
+        ? found(
+            result.items.map(({ id }) => ({ text: id, href: workItemHref(id) }))
           )
-          .map(({ id }) => ({ text: id, href: workItemHref(id) }))
-      )
+        : result
     }
   }
 }

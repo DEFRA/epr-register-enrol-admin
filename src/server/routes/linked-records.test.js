@@ -419,6 +419,19 @@ describe('Linked records (RA-755)', () => {
       expect(workItemRequests.workItems).toHaveLength(0)
     })
 
+    test('says None, not "Not found", when no work item holds its number', async () => {
+      serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const workItemRequests = useLinkedWorkItems({
+        workItems: workItemSearch([])
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[0]).toEqual(['Case management work items', 'None'])
+      expect(workItemRequests.workItems).toHaveLength(1)
+    })
+
     test('says Case management is unavailable, not "Not found", when the work item search fails, and logs it', async () => {
       serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
       useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
@@ -658,6 +671,35 @@ describe('Linked records (RA-755)', () => {
       expect(documentLinksOf($)).toEqual([
         [`ObjectId("${ORGANISATION}")`, ojHref('organisations', ORGANISATION)]
       ])
+    })
+
+    test('says None, not "Not found", for each kind of record naming it when none does', async () => {
+      serveVersioned('registrations', REGISTRATION, {
+        status: 'Approved',
+        registrationNumber: REGISTRATION_NUMBER,
+        material: 'Plastic',
+        organisationId: { $oid: ORGANISATION }
+      })
+      useLinkedRecords({
+        operatorJourney: operatorJourneyBackend({
+          ...records(),
+          'accreditation-applications': [],
+          accreditations: [],
+          'overseas-sites': []
+        })
+      })
+
+      const { $ } = await get(ojHref('registrations', REGISTRATION))
+
+      expect(panel($)).toEqual([
+        ['Organisation', '500112'],
+        ['Operator applications', 'None'],
+        ['Accreditations', 'None'],
+        ['Overseas reprocessing sites', 'None']
+      ])
+      expect(text($('[data-testid="linked-records"]'))).not.toContain(
+        'Not found'
+      )
     })
 
     test('says so when a search runs out of pages before its total, and logs it', async () => {
@@ -1016,7 +1058,7 @@ describe('Linked records (RA-755)', () => {
       ])
     })
 
-    test('lists only its operator application and organisation for a work item type the Admin UI does not know', async () => {
+    test('says where its accreditation and registration are is not known for a work item type the Admin UI does not know', async () => {
       useFakeWorkItem({
         workItem: () =>
           HttpResponse.json(
@@ -1033,6 +1075,8 @@ describe('Linked records (RA-755)', () => {
       expect(panel($)).toEqual([
         ['Operator application', APPLICATION_REFERENCE],
         ['Legacy application', 'None'],
+        ['Accreditation', 'Not known for this work item type'],
+        ['Registration', 'Not known for this work item type'],
         ['Organisation', '500112']
       ])
     })

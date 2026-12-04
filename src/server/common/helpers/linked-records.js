@@ -418,6 +418,8 @@ export function linkResolver(context) {
  *   how the records naming this one are found, from its document and id
  * @property {boolean} [documentOnly] linked in the document, not listed in
  *   the panel
+ * @property {string} [absent] what the panel says instead, when where the
+ *   record is named is not known
  */
 
 // The lookups for one kind of linked record.
@@ -434,6 +436,7 @@ function lookupsOf(spec, document, id) {
  * @property {{ text: string, href: string }[]} links the records found
  * @property {string[]} notFound the ids it names that no record has (AC05)
  * @property {boolean} unavailable some of it couldn't be looked up
+ * @property {string} [absent] what it says instead of None
  */
 
 /**
@@ -451,6 +454,15 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
     specs
       .filter((spec) => !spec.documentOnly)
       .map(async (spec) => {
+        if (spec.absent) {
+          return {
+            key: spec.key,
+            links: [],
+            notFound: [],
+            unavailable: false,
+            absent: spec.absent
+          }
+        }
         const lookups = lookupsOf(spec, document, id)
         const results = await Promise.all(lookups.map(resolve))
         const links = new Map()
@@ -462,7 +474,14 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
           key: spec.key,
           links: [...links.values()],
           notFound: lookups
-            .filter((_lookup, i) => results[i].ok && !results[i].records.length)
+            .filter(
+              // Only an id the page names is "Not found" (AC05); a lookup
+              // back that finds nothing is None.
+              ({ name }, i) =>
+                name !== undefined &&
+                results[i].ok &&
+                !results[i].records.length
+            )
             .map(({ name }) => name),
           unavailable: results.some(({ ok }) => !ok)
         }
@@ -521,6 +540,7 @@ const LEGACY_APPLICATION = 'Legacy application'
 const REGISTRATION = 'Registration'
 const ORGANISATION = 'Organisation'
 const WORK_ITEM = 'Case management work item'
+const ACCREDITATION = 'Accreditation'
 
 const registration = operatorJourneyRecord('registrations')
 const application = operatorJourneyRecord(APPLICATIONS)
@@ -633,7 +653,7 @@ export const LEGACY_APPLICATION_LINKS = [
   },
   { key: REGISTRATION, path: 'registrationEntityId', lookup: registration },
   {
-    key: 'Accreditation',
+    key: ACCREDITATION,
     path: 'accreditationEntityId',
     lookup: operatorJourneyRecord('accreditations')
   },
@@ -670,7 +690,7 @@ export const workItemLinks = (references, legacy) => [
   ...(references
     ? [
         {
-          key: 'Accreditation',
+          key: ACCREDITATION,
           path: `payload.${references.accreditation}`,
           lookup: operatorJourneyRecordByNumber(
             'accreditations',
@@ -686,7 +706,12 @@ export const workItemLinks = (references, legacy) => [
           )
         }
       ]
-    : []),
+    : // A type the Admin UI doesn't know: where its payload keeps the
+      // numbers is not known, as its core details say (and log at error).
+      [ACCREDITATION, REGISTRATION].map((key) => ({
+        key,
+        absent: 'Not known for this work item type'
+      }))),
   {
     key: ORGANISATION,
     path: 'payload.operatorOrganisationId',

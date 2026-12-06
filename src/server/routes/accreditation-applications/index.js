@@ -79,7 +79,7 @@ export const accreditationApplications = {
           const document = maskPersonalData(result.application)
           const title = recordTitle(document)
           // The Linked records panel and the ids in the document as links
-          // (RA-755, Tom's decision for the Legacy Record page).
+          // (RA-755: the Legacy Record page has the panel too).
           const resolve = linkResolver({ user, logger: request.logger })
           const record = { document, id: document._id.$oid }
           const [linked, documentLinked] = await Promise.all([

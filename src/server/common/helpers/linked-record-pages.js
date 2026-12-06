@@ -26,16 +26,41 @@ const WORK_ITEM = 'Case management work item'
 const ACCREDITATION = 'Accreditation'
 const WORK_ITEMS = 'Case management work items'
 const OVERSEAS_SITES = 'Overseas reprocessing sites'
+const OPERATOR_APPLICATIONS = 'Operator applications'
+const LEGACY_APPLICATIONS = 'Legacy applications'
 
 const registration = operatorJourneyRecord('registrations')
 const application = operatorJourneyRecord(APPLICATIONS)
 
+// RA-755: an operator application links to its Operator journey page and,
+// beside it, its Legacy Record page, which has the same id. For a list of
+// applications found, the Legacy Record pages are a row of their own, one
+// per application, under the applications.
+const legacyApplicationsOf = (applications) => ({
+  key: LEGACY_APPLICATIONS,
+  via: applications,
+  lookup: legacyApplication,
+  panelOnly: true
+})
+
+const registrationApplications = {
+  key: OPERATOR_APPLICATIONS,
+  lookup: applicationsWhere('registrationId'),
+  panelOnly: true
+}
+const organisationApplications = {
+  key: OPERATOR_APPLICATIONS,
+  path: 'reExOrganisationId',
+  lookup: applicationsWhere('reExOrganisationId'),
+  panelOnly: true
+}
+
 /**
- * What each Operator journey record type links to (Tom's decisions,
- * RA-755): for an accreditation, AC01's list; for every other type each
- * record one hop away, forward and back. "Operator application" is the
- * Operator journey application's page; its Legacy Record page, which has
- * the same id, is beside it.
+ * What each Operator journey record type links to (RA-755): for an
+ * accreditation, AC01's list, with every Case management work item holding
+ * its number; for every other type each record one hop away, forward and
+ * back. An operator application is its Operator journey page, with its
+ * Legacy Record page beside it.
  *
  * @type {Record<string, LinkSpec[]>}
  */
@@ -75,7 +100,7 @@ export const OPERATOR_JOURNEY_LINKS = {
       path: 'reExOrganisationId',
       lookup: organisationByReExId
     },
-    // The sites it proposed (Tom's decision 4).
+    // RA-755: the overseas sites it proposed, one hop back.
     {
       key: OVERSEAS_SITES,
       lookup: overseasSitesWhere('proposedByApplicationId'),
@@ -88,11 +113,8 @@ export const OPERATOR_JOURNEY_LINKS = {
       path: 'organisationId',
       lookup: operatorJourneyRecord('organisations')
     },
-    {
-      key: 'Operator applications',
-      lookup: applicationsWhere('registrationId'),
-      panelOnly: true
-    },
+    registrationApplications,
+    legacyApplicationsOf(registrationApplications),
     {
       key: 'Accreditations',
       lookup: accreditationsWhere('registrationId'),
@@ -103,7 +125,8 @@ export const OPERATOR_JOURNEY_LINKS = {
       lookup: overseasSitesWhere('registrationId'),
       panelOnly: true
     },
-    // The work items naming its number (Tom's decision 6): none without one.
+    // RA-755: the Case management work items naming its registration
+    // number; none for a registration with no number yet.
     {
       key: WORK_ITEMS,
       path: 'registrationNumber',
@@ -122,6 +145,12 @@ export const OPERATOR_JOURNEY_LINKS = {
       key: 'Proposed by application',
       path: 'proposedByApplicationId',
       lookup: application
+    },
+    {
+      key: LEGACY_APPLICATION,
+      path: 'proposedByApplicationId',
+      lookup: legacyApplication,
+      panelOnly: true
     }
   ],
   organisations: [
@@ -130,13 +159,10 @@ export const OPERATOR_JOURNEY_LINKS = {
       lookup: registrationsWhere('organisationId'),
       panelOnly: true
     },
-    {
-      key: 'Operator applications',
-      path: 'reExOrganisationId',
-      lookup: applicationsWhere('reExOrganisationId'),
-      panelOnly: true
-    },
-    // The work items naming its ReEx organisation id (Tom's decision 6).
+    organisationApplications,
+    legacyApplicationsOf(organisationApplications),
+    // RA-755: the Case management work items naming its ReEx organisation
+    // id.
     {
       key: WORK_ITEMS,
       path: 'reExOrganisationId',
@@ -147,8 +173,8 @@ export const OPERATOR_JOURNEY_LINKS = {
 }
 
 /**
- * What a Legacy accreditation application links to (Tom's decision,
- * RA-755): its work item, the Operator journey application with its `_id`,
+ * What a Legacy accreditation application links to (RA-755: the Legacy
+ * Record page has the panel too): its work item, the Operator journey application with its `_id`,
  * its registration and accreditation, and its organisation.
  *
  * @type {LinkSpec[]}

@@ -232,7 +232,8 @@ const operatorJourneyRecordsWhere = (typeValue, name, schema) => (value) => {
  * The Operator journey organisation with a ReEx organisation id: the
  * organisation's `reExOrganisationId`, which a Legacy application and a
  * work item hold as `organisationId` and `payload.operatorOrganisationId`
- * (Tom's decision, RA-755). The backend keys organisations on it, so it
+ * (RA-755: a Legacy application's `organisationId` is the organisation's
+ * `reExOrganisationId`). The backend keys organisations on it, so it
  * names one or none.
  *
  * @param {string} reExOrganisationId
@@ -331,8 +332,9 @@ const WORK_ITEM_FILTER = Joi.string()
 
 /**
  * Every case management work item, of any type, whose payload holds a value
- * exactly, with management-be's `GET /work-items` filters (RA-755, Tom's
- * decisions 3 and 6): `accreditationNumber` (a re-accreditation's
+ * exactly, with management-be's `GET /work-items` filters (RA-755: an
+ * accreditation, a registration and an organisation each list the work
+ * items naming them): `accreditationNumber` (a re-accreditation's
  * `payload.accreditationId`, an overseas site change's
  * `payload.accreditationReference`), `registrationNumber`
  * (`payload.registrationNumber` or `payload.registrationReference`) and
@@ -435,6 +437,8 @@ export function linkResolver(context) {
  * @property {boolean} [documentOnly] linked in the document, not listed in
  *   the panel
  * @property {Lookup} [fixed] for a record found another way: its lookup, if any
+ * @property {LinkSpec} [via] for records found from another kind's records:
+ *   that kind, whose records' ids this spec's lookup takes
  * @property {string} [absent] what the panel says instead, when where the
  *   record is named is not known
  */
@@ -463,9 +467,21 @@ function lookupFor(spec, { field, value }, recordId) {
   return (id !== undefined && spec.lookup(id)) || malformed(field, recordId)
 }
 
-// The lookups for one kind of linked record: by the values at its path, or
-// by the record's own id.
-function lookupsOf(spec, document, id) {
+// The lookups for one kind of linked record: by the values at its path, by
+// the record's own id, or by the ids of the records another kind found (a
+// kind that couldn't be looked up leaves this one unavailable too).
+async function lookupsOf(spec, document, id, resolve) {
+  if (spec.via) {
+    const bases = await lookupsOf(spec.via, document, id, resolve)
+    const results = await Promise.all(bases.map(resolve))
+    return results.flatMap((result, i) =>
+      result.ok
+        ? result.records.map(({ row }) =>
+            lookupFor(spec, { field: 'id', value: row.id }, id)
+          )
+        : [bases[i]]
+    )
+  }
   if (!spec.lookup) {
     return [spec.fixed].filter(Boolean)
   }
@@ -511,7 +527,7 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
             absent: spec.absent
           }
         }
-        const lookups = lookupsOf(spec, document, id)
+        const lookups = await lookupsOf(spec, document, id, resolve)
         const results = await Promise.all(lookups.map(resolve))
         const links = new Map()
         results

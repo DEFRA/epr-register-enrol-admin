@@ -709,7 +709,7 @@ describe('Linked records (RA-755)', () => {
         '500112',
         ojHref('organisations', ORGANISATION)
       ])
-      // The sites it proposed (Tom's decision 4).
+      // RA-755: the overseas sites it proposed.
       expect(panelLinks($)[5]).toEqual([
         'ORS-001',
         ojHref('overseas-sites', SITE)
@@ -829,9 +829,12 @@ describe('Linked records (RA-755)', () => {
           }
         )
       )
-      useLinkedRecords({ operatorJourney: operatorJourneyBackend(held) })
+      useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(held),
+        legacy: () => HttpResponse.json(storedApplication())
+      })
       // A re-accreditation and an overseas site change naming its number
-      // (Tom's decision 6).
+      // (RA-755).
       useLinkedWorkItems({
         workItems: workItemSearch([
           workItem(
@@ -851,6 +854,8 @@ describe('Linked records (RA-755)', () => {
       expect(panel($)).toEqual([
         ['Organisation', '500112'],
         ['Operator applications', APPLICATION_REFERENCE],
+        // Each application's Legacy Record page, beside it (RA-755).
+        ['Legacy applications', APPLICATION_REFERENCE],
         ['Accreditations', ACCREDITATION_NUMBER],
         // A site with no ORS ID yet by its id, as the search shows it.
         ['Overseas reprocessing sites', 'ORS-001 6650f1c2a1b2c3d4e5f60b03'],
@@ -872,7 +877,7 @@ describe('Linked records (RA-755)', () => {
 
       const { $ } = await get(ojHref('registrations', REGISTRATION))
 
-      expect(panel($)[4]).toEqual(['Case management work items', 'None'])
+      expect(panel($)[5]).toEqual(['Case management work items', 'None'])
       expect(workItemRequests.workItems).toHaveLength(0)
     })
 
@@ -887,7 +892,7 @@ describe('Linked records (RA-755)', () => {
 
       const { $ } = await get(ojHref('registrations', REGISTRATION))
 
-      expect(panel($)[4]).toEqual(['Case management work items', 'Unavailable'])
+      expect(panel($)[5]).toEqual(['Case management work items', 'Unavailable'])
       expect(bannerText($)).toContain('Some linked records are unavailable')
       expect(errorLogs(logs)).toEqual([
         `${MANAGEMENT_BE} GET /work-items returned 503`
@@ -915,6 +920,7 @@ describe('Linked records (RA-755)', () => {
       expect(panel($)).toEqual([
         ['Organisation', '500112'],
         ['Operator applications', 'None'],
+        ['Legacy applications', 'None'],
         ['Accreditations', 'None'],
         ['Overseas reprocessing sites', 'None'],
         ['Case management work items', 'None']
@@ -922,6 +928,50 @@ describe('Linked records (RA-755)', () => {
       expect(text($('[data-testid="linked-records"]'))).not.toContain(
         'Not found'
       )
+    })
+
+    test('says the applications’ Legacy Record pages are unavailable, not "Not found", when Legacy cannot be read, and logs it', async () => {
+      serveVersioned('registrations', REGISTRATION, {
+        status: 'Approved',
+        material: 'Plastic'
+      })
+      useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(),
+        legacy: () => new HttpResponse(null, { status: 500 })
+      })
+
+      const { $ } = await get(ojHref('registrations', REGISTRATION))
+
+      expect(panel($)[2]).toEqual(['Legacy applications', 'Unavailable'])
+      expect(bannerText($)).toContain('Some linked records are unavailable')
+      expect(errorLogs(logs)).toEqual([
+        `${BACKEND} GET /admin/accreditation-applications/{reference} returned 500`
+      ])
+    })
+
+    test('says the applications and their Legacy Record pages are unavailable when the applications cannot be found', async () => {
+      serveVersioned('registrations', REGISTRATION, {
+        status: 'Approved',
+        material: 'Plastic'
+      })
+      const backend = operatorJourneyBackend()
+      useLinkedRecords({
+        operatorJourney: (request) =>
+          request.url.includes('/accreditation-applications?')
+            ? HttpResponse.json({ code: 'query_timeout' }, { status: 503 })
+            : backend(request)
+      })
+
+      const { $ } = await get(ojHref('registrations', REGISTRATION))
+
+      expect(panel($).slice(1, 3)).toEqual([
+        ['Operator applications', 'Unavailable'],
+        ['Legacy applications', 'Unavailable']
+      ])
+      // Asked once, for both rows.
+      expect(errorLogs(logs)).toEqual([
+        `${BACKEND} GET ${API}/accreditation-applications returned 503`
+      ])
     })
 
     test('says so when a search runs out of pages before its total, and logs it', async () => {
@@ -939,7 +989,7 @@ describe('Linked records (RA-755)', () => {
 
       const { $ } = await get(ojHref('registrations', REGISTRATION))
 
-      expect(panel($)[2]).toEqual(['Accreditations', 'Unavailable'])
+      expect(panel($)[3]).toEqual(['Accreditations', 'Unavailable'])
       expect(errorLogs(logs)).toEqual([
         `${BACKEND} GET ${API}/accreditations returned fewer records than its total`
       ])
@@ -961,7 +1011,9 @@ describe('Linked records (RA-755)', () => {
       expect(panel($)).toEqual([
         ['Registration', REGISTRATION_NUMBER],
         ['Accreditations', ACCREDITATION_NUMBER],
-        ['Proposed by application', APPLICATION_REFERENCE]
+        ['Proposed by application', APPLICATION_REFERENCE],
+        // Its Legacy Record page, beside it: none for this one (RA-755).
+        ['Legacy application', `${APPLICATION} Not found`]
       ])
     })
   })
@@ -1017,7 +1069,8 @@ describe('Linked records (RA-755)', () => {
       expect(panel($)).toEqual([
         ['Registrations', REGISTRATION_NUMBER],
         ['Operator applications', APPLICATION_REFERENCE],
-        // The work items naming its ReEx organisation id (Tom's decision 6).
+        ['Legacy applications', `${APPLICATION} Not found`],
+        // The work items naming its ReEx organisation id (RA-755).
         ['Case management work items', WORK_ITEM_ID]
       ])
       expect(
@@ -1039,7 +1092,7 @@ describe('Linked records (RA-755)', () => {
 
       const { $ } = await get(ojHref('organisations', ORGANISATION))
 
-      expect(panel($)[2]).toEqual(['Case management work items', 'Unavailable'])
+      expect(panel($)[3]).toEqual(['Case management work items', 'Unavailable'])
       expect(errorLogs(logs)).toEqual([
         `${MANAGEMENT_BE} GET /work-items returned 500`
       ])

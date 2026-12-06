@@ -537,16 +537,20 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
         return {
           key: spec.key,
           links: [...links.values()],
-          notFound: lookups
-            .filter(
-              // Only an id the page names is "Not found" (AC05); a lookup
-              // back that finds nothing is None.
-              ({ name }, i) =>
-                name !== undefined &&
-                results[i].ok &&
-                !results[i].records.length
+          notFound: [
+            ...new Set(
+              lookups
+                .filter(
+                  // Only an id the page names is "Not found" (AC05); a lookup
+                  // back that finds nothing is None.
+                  ({ name }, i) =>
+                    name !== undefined &&
+                    results[i].ok &&
+                    !results[i].records.length
+                )
+                .map(({ name }) => name)
             )
-            .map(({ name }) => name),
+          ],
           unavailable: results.some(({ ok }) => !ok)
         }
       })

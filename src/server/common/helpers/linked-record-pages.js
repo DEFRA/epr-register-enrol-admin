@@ -48,6 +48,30 @@ const registrationApplications = {
   lookup: applicationsWhere('registrationId'),
   panelOnly: true
 }
+// RA-755: the applications that proposed an overseas site's interim sites.
+const interimSiteProposers = {
+  key: 'Interim sites proposed by',
+  path: 'interimSites[].proposedByApplicationId',
+  lookup: application
+}
+
+// An accreditation or registration named by its number, in a document only:
+// the panel lists the same record by its id.
+const accreditationByNumber = operatorJourneyRecordByNumber(
+  'accreditations',
+  'accreditationNumber'
+)
+const registrationByNumber = operatorJourneyRecordByNumber(
+  'registrations',
+  'registrationNumber'
+)
+const inDocument = (path, lookup) => ({
+  key: path,
+  path,
+  lookup,
+  documentOnly: true
+})
+
 const organisationApplications = {
   key: OPERATOR_APPLICATIONS,
   path: 'reExOrganisationId',
@@ -151,7 +175,9 @@ export const OPERATOR_JOURNEY_LINKS = {
       path: 'proposedByApplicationId',
       lookup: legacyApplication,
       panelOnly: true
-    }
+    },
+    interimSiteProposers,
+    legacyApplicationsOf(interimSiteProposers)
   ],
   organisations: [
     {
@@ -188,7 +214,15 @@ export const LEGACY_APPLICATION_LINKS = [
     path: 'accreditationEntityId',
     lookup: operatorJourneyRecord('accreditations')
   },
-  { key: ORGANISATION, path: 'organisationId', lookup: organisationByReExId }
+  { key: ORGANISATION, path: 'organisationId', lookup: organisationByReExId },
+  // The same registration and accreditation by their numbers, and last
+  // year's accreditation, which only its number names.
+  inDocument('registrationReference', registrationByNumber),
+  inDocument('accreditationReference', accreditationByNumber),
+  inDocument(
+    'lastYearsAccreditationNumber.accreditationNumber',
+    accreditationByNumber
+  )
 ]
 
 /**
@@ -219,6 +253,19 @@ export const workItemLinks = (references, legacy) => [
     lookup: legacyApplication,
     documentOnly: true
   },
+  // In the document only, as the panel lists the same records: an overseas
+  // site change's application id (its Legacy application's `_id`), the
+  // application by its reference, and last year's accreditation by its
+  // number.
+  inDocument('payload.accreditationApplicationId', legacyApplication),
+  inDocument(
+    'payload.applicationReference',
+    operatorJourneyRecordByNumber(APPLICATIONS, 'applicationReference')
+  ),
+  inDocument(
+    'payload.lastYearsAccreditationNumber.accreditationNumber',
+    accreditationByNumber
+  ),
   ...(references
     ? [
         {

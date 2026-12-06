@@ -1013,7 +1013,82 @@ describe('Linked records (RA-755)', () => {
         ['Accreditations', ACCREDITATION_NUMBER],
         ['Proposed by application', APPLICATION_REFERENCE],
         // Its Legacy Record page, beside it: none for this one (RA-755).
-        ['Legacy application', `${APPLICATION} Not found`]
+        ['Legacy application', `${APPLICATION} Not found`],
+        ['Interim sites proposed by', 'None'],
+        ['Legacy applications', 'None']
+      ])
+    })
+
+    test('lists and links the applications that proposed its interim sites, marks one no record has "Not found", and leaves an interim site with none alone', async () => {
+      const missingApplication = '6716a3c09e4b2d1f8a5c7e99'
+      serveVersioned('overseas-sites', SITE, {
+        status: 'Active',
+        orsId: 'ORS-001',
+        registrationId: { $oid: REGISTRATION },
+        interimSites: [
+          { siteNumber: 'I-1', proposedByApplicationId: { $oid: APPLICATION } },
+          {
+            siteNumber: 'I-2',
+            proposedByApplicationId: { $oid: missingApplication }
+          },
+          { siteNumber: 'I-3', proposedByApplicationId: null },
+          { siteNumber: 'I-4', proposedByApplicationId: { $oid: APPLICATION } }
+        ]
+      })
+      useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(),
+        legacy: () => HttpResponse.json(storedApplication())
+      })
+
+      const { $ } = await get(ojHref('overseas-sites', SITE))
+
+      expect(panel($).slice(4)).toEqual([
+        [
+          'Interim sites proposed by',
+          `${APPLICATION_REFERENCE} ${missingApplication} Not found`
+        ],
+        // Each found application's Legacy Record page, once (RA-755).
+        ['Legacy applications', APPLICATION_REFERENCE]
+      ])
+      expect(documentLinksOf($)).toEqual([
+        [`ObjectId("${REGISTRATION}")`, ojHref('registrations', REGISTRATION)],
+        [
+          `ObjectId("${APPLICATION}")`,
+          ojHref('accreditation-applications', APPLICATION)
+        ],
+        [
+          `ObjectId("${APPLICATION}")`,
+          ojHref('accreditation-applications', APPLICATION)
+        ]
+      ])
+      expect(documentText($)).toContain(
+        `"proposedByApplicationId": ObjectId("${missingApplication}") Not found\n`
+      )
+      expect(documentText($)).toContain('"proposedByApplicationId": null\n')
+      expect(bannerText($)).toBe('')
+    })
+
+    test('says the interim sites’ proposers are unavailable, leaves the id as text and logs it, for one that is not an ObjectId', async () => {
+      serveVersioned('overseas-sites', SITE, {
+        status: 'Active',
+        interimSites: [
+          { siteNumber: 'I-1', proposedByApplicationId: { $oid: 'zz' } }
+        ]
+      })
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+
+      const { $ } = await get(ojHref('overseas-sites', SITE))
+
+      expect(panel($).slice(4)).toEqual([
+        ['Interim sites proposed by', 'Unavailable'],
+        ['Legacy applications', 'Unavailable']
+      ])
+      expect(bannerText($)).toContain('Some linked records are unavailable')
+      expect(documentText($)).toContain(
+        '"proposedByApplicationId": ObjectId("zz")\n'
+      )
+      expect(errorLogs(logs)).toEqual([
+        'Linked records: interimSites[].proposedByApplicationId holds a value that is not one it can look up'
       ])
     })
   })
@@ -1138,6 +1213,39 @@ describe('Linked records (RA-755)', () => {
       expect(bannerText($)).toBe('')
     })
 
+    test('links its registration and accreditation numbers, and last year’s accreditation number, to their records, or marks them "Not found"', async () => {
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      useFakeRecord(() =>
+        HttpResponse.json(
+          stored({
+            registrationReference: REGISTRATION_NUMBER,
+            accreditationReference: ACCREDITATION_NUMBER,
+            lastYearsAccreditationNumber: {
+              year: 2026,
+              accreditationNumber: 'A26ER5001120018PL'
+            }
+          })
+        )
+      )
+      useLinkedWorkItems({
+        workItem: () => HttpResponse.json(workItemResponse())
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(documentLinksOf($)).toContainEqual([
+        REGISTRATION_NUMBER,
+        ojHref('registrations', REGISTRATION)
+      ])
+      expect(documentLinksOf($)).toContainEqual([
+        ACCREDITATION_NUMBER,
+        ojHref('accreditations', ACCREDITATION)
+      ])
+      expect(documentText($)).toContain(
+        '"accreditationNumber": "A26ER5001120018PL" Not found\n'
+      )
+    })
+
     test('marks the ids no record has "Not found", and leaves an id it does not hold out', async () => {
       useFakeRecord(() =>
         HttpResponse.json(stored({ caseManagementWorkItemId: null }))
@@ -1205,7 +1313,9 @@ describe('Linked records (RA-755)', () => {
         ['Accreditation', 'Unavailable'],
         ['Organisation', 'Unavailable']
       ])
-      expect(errorLogs(logs)).toHaveLength(4)
+      // Its application, registration, accreditation and organisation by
+      // id, and its registration and accreditation by number.
+      expect(errorLogs(logs)).toHaveLength(6)
     })
   })
 
@@ -1262,6 +1372,10 @@ describe('Linked records (RA-755)', () => {
       ])
       expect(documentLinksOf($)).toEqual([
         [WORK_ITEM_ID, PAGE],
+        [
+          APPLICATION_REFERENCE,
+          ojHref('accreditation-applications', APPLICATION)
+        ],
         [REEX_ORGANISATION, ojHref('organisations', ORGANISATION)],
         [REGISTRATION_NUMBER, ojHref('registrations', REGISTRATION)],
         [ACCREDITATION_NUMBER, ojHref('accreditations', ACCREDITATION)],
@@ -1429,6 +1543,39 @@ describe('Linked records (RA-755)', () => {
       expect(documentText($)).not.toContain('Not found')
       expect(errorLogs(logs)).toEqual([
         `${BACKEND} GET ${API}/registrations returned 503`
+      ])
+    })
+
+    test('links an overseas site change’s application id and last year’s accreditation number in its document', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              { typeId: 'add-overseas-site' },
+              {
+                accreditationApplicationId: APPLICATION,
+                lastYearsAccreditationNumber: {
+                  year: 2026,
+                  accreditationNumber: ACCREDITATION_NUMBER
+                }
+              }
+            )
+          )
+      })
+      useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(),
+        legacy: () => HttpResponse.json(storedApplication())
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(documentLinksOf($)).toContainEqual([
+        APPLICATION,
+        `/accreditation-applications/${APPLICATION_REFERENCE}`
+      ])
+      expect(documentLinksOf($)).toContainEqual([
+        ACCREDITATION_NUMBER,
+        ojHref('accreditations', ACCREDITATION)
       ])
     })
 

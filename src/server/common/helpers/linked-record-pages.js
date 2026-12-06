@@ -129,6 +129,13 @@ export const OPERATOR_JOURNEY_LINKS = {
       key: OVERSEAS_SITES,
       lookup: overseasSitesWhere('proposedByApplicationId'),
       panelOnly: true
+    },
+    // RA-755: the overseas sites with an interim site it proposed, one hop
+    // back (the site's page links it as "Interim sites proposed by").
+    {
+      key: 'Overseas sites with interim sites it proposed',
+      lookup: overseasSitesWhere('interimSiteProposedByApplicationId'),
+      panelOnly: true
     }
   ],
   registrations: [

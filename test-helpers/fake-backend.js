@@ -335,6 +335,22 @@ export function storedOrganisation(overrides = {}) {
 }
 
 /**
+ * The Operator journey searches' exact-match filters for the records that
+ * link to another (RA-755), as epr-register-enrol-backend takes them: a
+ * fake search matches a row by the value it holds under `links[name]`.
+ */
+export const OPERATOR_JOURNEY_LINK_FILTERS = [
+  'registrationId',
+  'applicationId',
+  'overseasSiteId',
+  'organisationId',
+  'reExOrganisationId',
+  'caseManagementWorkItemId',
+  'proposedByApplicationId',
+  'interimSiteProposedByApplicationId'
+]
+
+/**
  * Serve the lookups a record page makes for its Linked records (RA-755)
  * with nothing found, unless a test serves them itself: every Operator
  * journey search finds no records, and the backend has no Legacy

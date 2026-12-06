@@ -14,6 +14,7 @@ import { createServer } from '#/server/server.js'
 import { recordLogs } from '#/test-helpers/record-logs.js'
 import { signIn, supportUser, useFakeEntra } from '#/test-helpers/fake-entra.js'
 import {
+  OPERATOR_JOURNEY_LINK_FILTERS,
   resultsPage,
   storedApplication,
   useFakeOperatorJourney,
@@ -45,6 +46,7 @@ const REGISTRATION = '6650f1c2a1b2c3d4e5f60802'
 const APPLICATION = '6716a3c09e4b2d1f8a5c7e30'
 const SITE = '6650f1c2a1b2c3d4e5f60b01'
 const MISSING_SITE = '6650f1c2a1b2c3d4e5f60b02'
+const INTERIM_HOST_SITE = '6650f1c2a1b2c3d4e5f60b05'
 const ORGANISATION = '6650f1c2a1b2c3d4e5f60718'
 const REEX_ORGANISATION = 'a7d1c2e3-0000-4000-8000-000000000718'
 const ACCREDITATION_NUMBER = 'A27ER5001120018PL'
@@ -121,22 +123,19 @@ const records = () => ({
       SITE,
       { orsId: 'ORS-001', status: 'Active' },
       { registrationId: REGISTRATION, proposedByApplicationId: APPLICATION }
+    ),
+    // Proposed by another application, with an interim site this one
+    // proposed.
+    row(
+      INTERIM_HOST_SITE,
+      { orsId: 'ORS-005', status: 'Active' },
+      { interimSiteProposedByApplicationId: [APPLICATION] }
     )
   ],
   organisations: [
     row(ORGANISATION, {}, { reExOrganisationId: REEX_ORGANISATION })
   ]
 })
-
-const LINK_FILTERS = [
-  'registrationId',
-  'applicationId',
-  'overseasSiteId',
-  'organisationId',
-  'reExOrganisationId',
-  'caseManagementWorkItemId',
-  'proposedByApplicationId'
-]
 
 // Answers an Operator journey search as the backend would: by id, by a
 // number ("contains", ignoring case), or by its exact-match filters, a page
@@ -154,7 +153,9 @@ function operatorJourneyBackend(held = records(), { pageSize = 1 } = {}) {
         String(r[field]).toLowerCase().includes(q.toLowerCase())
       )
     }
-    for (const name of LINK_FILTERS.filter((n) => params.has(n))) {
+    for (const name of OPERATOR_JOURNEY_LINK_FILTERS.filter((n) =>
+      params.has(n)
+    )) {
       const value = params.get(name).toLowerCase()
       rows = rows.filter((r) =>
         [r.links[name]].flat().some((v) => v?.toLowerCase() === value)
@@ -698,7 +699,8 @@ describe('Linked records (RA-755)', () => {
         ['Accreditations', ACCREDITATION_NUMBER],
         ['Registration', REGISTRATION_NUMBER],
         ['Organisation', '500112'],
-        ['Overseas reprocessing sites', 'ORS-001']
+        ['Overseas reprocessing sites', 'ORS-001'],
+        ['Overseas sites with interim sites it proposed', 'ORS-005']
       ])
       // A draft Legacy application is linked by its _id.
       expect(panelLinks($)[1]).toEqual([
@@ -754,7 +756,8 @@ describe('Linked records (RA-755)', () => {
         ['Accreditations', ACCREDITATION_NUMBER],
         ['Registration', 'None'],
         ['Organisation', 'None'],
-        ['Overseas reprocessing sites', 'ORS-001']
+        ['Overseas reprocessing sites', 'ORS-001'],
+        ['Overseas sites with interim sites it proposed', 'ORS-005']
       ])
       expect(documentText($)).toContain(
         `"caseManagementWorkItemId": UUID("${WORK_ITEM_ID}") Not found`
@@ -785,6 +788,45 @@ describe('Linked records (RA-755)', () => {
           `${BACKEND} GET /admin/accreditation-applications/{reference} returned 500`
         ])
       )
+    })
+
+    test('says None when no overseas site has an interim site it proposed, and Unavailable, with the banner and a log, when they cannot be found', async () => {
+      serveVersioned('accreditation-applications', APPLICATION, {
+        status: 'Submitted'
+      })
+      const held = records()
+      held['overseas-sites'] = held['overseas-sites'].filter(
+        ({ id }) => id !== INTERIM_HOST_SITE
+      )
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend(held) })
+
+      const none = await get(PAGE)
+
+      expect(panel(none.$)[6]).toEqual([
+        'Overseas sites with interim sites it proposed',
+        'None'
+      ])
+
+      const backend = operatorJourneyBackend()
+      useLinkedRecords({
+        operatorJourney: (request) =>
+          request.url.includes('interimSiteProposedByApplicationId')
+            ? HttpResponse.json({ code: 'query_timeout' }, { status: 503 })
+            : backend(request)
+      })
+
+      const failed = await get(PAGE)
+
+      expect(panel(failed.$)[6]).toEqual([
+        'Overseas sites with interim sites it proposed',
+        'Unavailable'
+      ])
+      expect(bannerText(failed.$)).toContain(
+        'Some linked records are unavailable'
+      )
+      expect(errorLogs(logs)).toEqual([
+        `${BACKEND} GET ${API}/overseas-sites returned 503`
+      ])
     })
 
     test('says the organisation is unavailable when two organisations have its ReEx id, and logs it', async () => {

@@ -478,12 +478,23 @@ export const migrationConflictRow = (conflict) => ({
   recordedAt: new Date(conflict.recordedAt.$date).toISOString()
 })
 
+// What each search field matches, and how: an ObjectId field whatever its
+// hex case, as the backend parses `q` as an ObjectId (ObjectId.TryParse); a
+// text field case and all.
+const asObjectId = (value) => value.toLowerCase()
+const asText = (value) => value
 const SEARCH_FIELDS = {
-  id: (conflict) => [conflict._id.$oid],
-  reExRegistrationId: (conflict) => [conflict.reExRegistrationId],
-  registrationId: (conflict) => [conflict.registrationId?.$oid],
-  applicationId: idsOf,
-  orsId: (conflict) => [conflict.orsId]
+  id: { values: (conflict) => [conflict._id.$oid], as: asObjectId },
+  reExRegistrationId: {
+    values: (conflict) => [conflict.reExRegistrationId],
+    as: asText
+  },
+  registrationId: {
+    values: (conflict) => [conflict.registrationId?.$oid],
+    as: asObjectId
+  },
+  applicationId: { values: idsOf, as: asObjectId },
+  orsId: { values: (conflict) => [conflict.orsId], as: asText }
 }
 
 const badRequest = (code) => HttpResponse.json({ code }, { status: 400 })
@@ -491,7 +502,8 @@ const badRequest = (code) => HttpResponse.json({ code }, { status: 400 })
 /**
  * A fake of GET /admin/operator-journey/migration-conflicts holding these
  * conflicts, as the backend's RA-823 contract answers it: `q` matches each
- * field searched (all five when none is named) exactly, `kind` is
+ * field searched (all five when none is named) whole, an ObjectId field
+ * whatever its hex case, `kind` is
  * repeatable and any of them matches, newest first, a page of `limit` at a
  * time. A parameter or kind it doesn't take is its 400.
  *
@@ -518,7 +530,10 @@ export const migrationConflictsHolding = (conflicts) => (request) => {
     .filter(
       (conflict) =>
         !q ||
-        searched.some((field) => SEARCH_FIELDS[field](conflict).includes(q))
+        searched.some((field) => {
+          const { values, as } = SEARCH_FIELDS[field]
+          return values(conflict).includes(as(q))
+        })
     )
     .toSorted(
       (a, b) =>
@@ -537,7 +552,8 @@ export const migrationConflictsHolding = (conflicts) => (request) => {
 
 /**
  * A fake of GET /admin/operator-journey/migration-conflicts/{id} holding
- * these conflicts: each found by its `_id`, an id that isn't 24 hex
+ * these conflicts: each found by its `_id`, whatever its hex case, an id
+ * that isn't 24 hex
  * characters is `400 invalid_id`, and any other is `404 record_not_found`.
  *
  * @param {...object} conflicts as storedMigrationConflict returns them
@@ -549,7 +565,8 @@ export const migrationConflictHolding =
     if (!/^[\da-f]{24}$/i.test(id)) {
       return badRequest('invalid_id')
     }
-    const conflict = conflicts.find(({ _id }) => _id.$oid === id)
+    // An ObjectId, whatever its hex case.
+    const conflict = conflicts.find(({ _id }) => _id.$oid === id.toLowerCase())
     return conflict
       ? HttpResponse.json(conflict)
       : HttpResponse.json({ code: 'record_not_found' }, { status: 404 })

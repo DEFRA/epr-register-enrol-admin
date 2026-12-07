@@ -209,6 +209,21 @@ describe('Viewing a migration conflict', () => {
     ])
   })
 
+  test('a direct link with the id in capitals opens the same conflict, under the lower-case id', async () => {
+    const requests = serve()
+
+    const { response, $ } = await get(
+      `/operator-journey/migration-conflicts/${CONFLICT.toUpperCase()}`
+    )
+
+    expect(response.statusCode).toBe(200)
+    expect(text($, 'h1')).toBe('Overseas site details differ')
+    expect(coreDetails($)[1]).toEqual(['ID', CONFLICT])
+    expect(new URL(requests[0].url).pathname).toBe(
+      `${CONFLICT_API}/${CONFLICT}`
+    )
+  })
+
   describe('following a conflict to its records (AC05)', () => {
     test('links its registration and each application to its record page, and marks the kept application as kept', async () => {
       serve(

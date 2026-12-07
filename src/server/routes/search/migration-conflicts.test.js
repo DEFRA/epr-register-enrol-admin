@@ -240,6 +240,26 @@ describe('Searching migration conflicts', () => {
       )
     })
 
+    test('finds a conflict by an ID typed in capitals, as the backend matches an ObjectId whatever its case, but a ReEx registration or ORS ID only in its own case', async () => {
+      const requests = serve()
+
+      const capitals = await get(`${SEARCH}&q=${NOT_KEPT.toUpperCase()}`)
+      const ors = await get(`${SEARCH}&q=ors-0001`)
+
+      expect(sentQuery(requests[0])[0]).toEqual(['q', NOT_KEPT.toUpperCase()])
+      expect(
+        capitals
+          .$('[data-testid="record-link"]')
+          .map((_i, link) => capitals.$(link).attr('href'))
+          .get()
+      ).toEqual(
+        [duplicates, orsConflict].map(
+          ({ _id }) => `/operator-journey/migration-conflicts/${_id.$oid}`
+        )
+      )
+      expect(text(ors.$, '[data-testid="no-results"]')).toBe('No records found')
+    })
+
     test('searches only the fields ticked', async () => {
       const requests = serve()
 

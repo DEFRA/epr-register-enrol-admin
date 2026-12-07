@@ -97,7 +97,9 @@ export const MIGRATION_CONFLICTS = {
   noResults: 'No records found',
   orderHint: 'Most recently recorded first',
   searchLabel: SEARCH_TITLE,
-  // The backend matches each field exactly, whole value and case.
+  // The backend matches each field's whole value: an ObjectId field (the
+  // conflict, registration or application ID) whatever its hex case, a ReEx
+  // registration ID or ORS ID case and all.
   searchHint:
     'The exact conflict ID, ReEx registration ID, registration ID, application ID or ORS ID',
   searchFieldsHint: 'Leave them all unticked to search them all.',

@@ -4,7 +4,9 @@ import { searchRecords } from '#/server/common/helpers/backend-api/backend-api.j
 import { PAGE_SIZE, resultsSummary } from '#/server/common/helpers/paging.js'
 import {
   RECORD_TYPES,
+  FORMER_APPLICATIONS_TYPE,
   filterOptions,
+  isOffered,
   recordTypeOf,
   tickedValues
 } from '#/server/common/helpers/record-types.js'
@@ -61,6 +63,21 @@ async function offeredValues(recordType, logger) {
   }
 }
 
+/**
+ * A search of the Operator journey record type RA-824 renamed, as the search
+ * of the type it became: of Accreditation applications, the only ones it
+ * held, so a shared link shows exactly what it showed, with every other
+ * parameter kept (Tom's decision 1).
+ *
+ * @param {URL} url
+ */
+function renamedSearch(url) {
+  const params = new URLSearchParams(url.search)
+  params.set('type', 'applications')
+  params.set('applicationType', 'Accreditation')
+  return `${SEARCH_PATH}?${params}`
+}
+
 function searchPage(
   h,
   { recordType, form, errors = [], offered = {}, unavailable = [], ...model }
@@ -77,12 +94,14 @@ function searchPage(
         recordType.searchFields,
         form.searchFields
       ),
-      filters: recordType.filters.map((filter) => ({
-        name: filter.name,
-        heading: filter.heading,
-        radios: filter.any !== undefined,
-        items: filterItems(filter, form[filter.name], offered[filter.name])
-      })),
+      filters: recordType.filters
+        .filter((filter) => isOffered(filter, form))
+        .map((filter) => ({
+          name: filter.name,
+          heading: filter.heading,
+          radios: filter.any !== undefined,
+          items: filterItems(filter, form[filter.name], offered[filter.name])
+        })),
       clearHref: typeHref(recordType)
     }),
     unavailable,
@@ -105,6 +124,9 @@ export const search = {
             // Show the form again with what was wrong, not an error page.
             async failAction(request, h, error) {
               const type = request.query.type
+              if (type === FORMER_APPLICATIONS_TYPE) {
+                return h.redirect(renamedSearch(request.url)).takeover()
+              }
               const recordType = recordTypeOf(type === '' ? undefined : type)
               return searchPage(h, {
                 recordType,

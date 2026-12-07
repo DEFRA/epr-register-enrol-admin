@@ -103,7 +103,10 @@ function serve({
     ]),
   applications = () =>
     resultsPage([
-      row(APPLICATION, { applicationReference: 'AP27EA500500ABPL' })
+      row(APPLICATION, {
+        applicationType: 'Accreditation',
+        applicationReference: 'AP27EA500500ABPL'
+      })
     ])
 } = {}) {
   const documents = []
@@ -123,10 +126,7 @@ function serve({
       `${API}/registrations`,
       registrations
     ),
-    applications: useFakeOperatorJourney(
-      `${API}/accreditation-applications`,
-      applications
-    )
+    applications: useFakeOperatorJourney(`${API}/applications`, applications)
   }
 }
 
@@ -424,7 +424,12 @@ describe('Viewing an Operator journey record', () => {
         registrations: () =>
           resultsPage([row(REGISTRATION, { registrationNumber: null })]),
         applications: () =>
-          resultsPage([row(APPLICATION, { applicationReference: null })])
+          resultsPage([
+            row(APPLICATION, {
+              applicationType: 'Accreditation',
+              applicationReference: null
+            })
+          ])
       })
 
       const { $ } = await get(PAGE)
@@ -475,9 +480,10 @@ describe('Viewing an Operator journey record', () => {
         ]
       ],
       [
-        'accreditation-applications',
+        'applications',
         {
           _id: { $oid: '6650f1c2a1b2c3d4e5f60b02' },
+          applicationType: 'TonnageChange',
           registrationId: { $oid: REGISTRATION },
           applicationReference: 'AP27EA500500ABPL',
           status: 'DulyMade'
@@ -486,6 +492,7 @@ describe('Viewing an Operator journey record', () => {
           ['Application reference', 'AP27EA500500ABPL'],
           ['Status', 'Duly made Changed 1 Nov 2026, 10:00'],
           ['Entity ID', ENTITY],
+          ['Application type', 'Tonnage change'],
           ['Registration number', 'R25ER5001120018PL']
         ]
       ],
@@ -887,8 +894,9 @@ describe('Viewing an Operator journey record', () => {
       ],
       [
         'an application’s submittedBy, query and details',
-        'accreditation-applications',
+        'applications',
         {
+          applicationType: 'Accreditation',
           status: 'Queried',
           submittedBy: { fullName: 'Ann Submitter', jobTitle: 'Director' },
           query: { note: 'Ring 01632 960002' },
@@ -1403,5 +1411,117 @@ describe('Viewing an Operator journey record', () => {
         }
       )
     })
+  })
+
+  describe('an application of any type (RA-824)', () => {
+    const APPLICATION_PAGE = `/operator-journey/applications/${ENTITY}`
+    const VERSION = '6650f1c2a1b2c3d4e5f60b02'
+
+    // An application's current version, and its registration's number.
+    function serveApplication(fields) {
+      useFakeOperatorJourney(`${API}/applications/${ENTITY}/versions`, () =>
+        versionsResponse([versionItem({ id: VERSION, status: 'Submitted' })])
+      )
+      useFakeOperatorJourney(`${API}/applications/${VERSION}`, () =>
+        HttpResponse.json({
+          _id: { $oid: VERSION },
+          entityId: { $oid: ENTITY },
+          version: 4,
+          applicationReference: 'AP27EA500500ABPL',
+          status: 'Submitted',
+          ...fields
+        })
+      )
+    }
+
+    test.each([
+      ['Accreditation', 'Accreditation'],
+      ['OrsChange', 'ORS change'],
+      ['TonnageChange', 'Tonnage change'],
+      ['NewRegistration', 'New registration'],
+      ['AnnualCharge', 'Annual charge']
+    ])(
+      'an application of type %s shows its type, "%s", in its core details',
+      async (applicationType, label) => {
+        serveApplication({ applicationType })
+
+        const { response, $ } = await get(APPLICATION_PAGE)
+
+        expect(response.statusCode).toBe(200)
+        expect(text($, '.govuk-caption-l')).toBe(
+          'Operator journey · application'
+        )
+        expect(coreDetails($)).toEqual([
+          ['Application reference', 'AP27EA500500ABPL'],
+          ['Status', 'Submitted Changed 1 Nov 2026, 10:00'],
+          ['Entity ID', ENTITY],
+          ['Application type', label],
+          ['Registration number', 'None']
+        ])
+        expect(errorLogs(logs)).toEqual([])
+      }
+    )
+
+    test("an application type the page doesn't know is shown as stored and logged at Error, as an unknown status is (Tom's decision, RA-753)", async () => {
+      serveApplication({ applicationType: 'Reprocessing' })
+
+      const { response, $ } = await get(APPLICATION_PAGE)
+
+      expect(response.statusCode).toBe(200)
+      expect(coreDetails($)[3]).toEqual(['Application type', 'Reprocessing'])
+      expect(errorLogs(logs)).toEqual([
+        {
+          level: 'error',
+          fields: {
+            record: { type: 'applications', id: ENTITY },
+            applicationType: 'Reprocessing'
+          },
+          message: `${UPSTREAM} GET ${API}/applications returned an application type this page does not know`
+        }
+      ])
+    })
+
+    test.each([
+      ['no application type', { applicationType: undefined }],
+      ['an empty application type', { applicationType: '' }]
+    ])(
+      'a document with %s is a response it cannot show: banner, error log, no made-up type',
+      async (_case, fields) => {
+        serveApplication(fields)
+
+        const { response, $ } = await get(APPLICATION_PAGE)
+
+        expect(response.statusCode).toBe(200)
+        expect(text($, '[data-testid="unavailable"]')).toBe(
+          'Important Operator journey applications are unavailable right now. Try again later.'
+        )
+        expect($('[data-testid="core-details"]')).toHaveLength(0)
+        expect(errorLogs(logs)).toEqual([
+          expect.objectContaining({
+            message: `${UPSTREAM} GET ${API}/applications/{id} returned a response it could not read`
+          })
+        ])
+      }
+    )
+
+    test.each([
+      [
+        `/operator-journey/accreditation-applications/${ENTITY}`,
+        `/operator-journey/applications/${ENTITY}`
+      ],
+      [
+        `/operator-journey/accreditation-applications/${ENTITY}?version=2`,
+        `/operator-journey/applications/${ENTITY}?version=2`
+      ]
+    ])(
+      "a link made before the rename, %s, goes to the same record's page, %s (Tom's decision 1)",
+      async (oldUrl, newUrl) => {
+        const { response } = await get(oldUrl)
+
+        expect(response.statusCode).toBe(302)
+        expect(response.headers.location).toBe(newUrl)
+        expect(viewAudits()).toEqual([])
+      }
+    )
   })
 })

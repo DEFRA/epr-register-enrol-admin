@@ -36,8 +36,9 @@ const organisation = {
 // One item of each type, as the backend's RA-753 contract gives them.
 const items = {
   accreditations: operatorJourneyAccreditation,
-  'accreditation-applications': (overrides = {}) => ({
+  applications: (overrides = {}) => ({
     id: '6650f1c2a1b2c3d4e5f60901',
+    applicationType: 'Accreditation',
     applicationReference: 'AP27EA500500ABPL',
     accreditationNumber: 'A27ER5001120018PL',
     status: 'DulyMade',
@@ -196,8 +197,8 @@ describe('Searching Operator journey records', () => {
         },
         { value: 'accreditations', text: 'Operator journey: accreditations' },
         {
-          value: 'accreditation-applications',
-          text: 'Operator journey: accreditation applications'
+          value: 'applications',
+          text: 'Operator journey: applications'
         },
         { value: 'registrations', text: 'Operator journey: registrations' },
         { value: 'organisations', text: 'Operator journey: organisations' },
@@ -267,7 +268,7 @@ describe('Searching Operator journey records', () => {
         legends: 'Status Year Tonnage band'
       },
       {
-        type: 'accreditation-applications',
+        type: 'applications',
         searchIn: [
           'ID',
           'Application reference',
@@ -278,6 +279,13 @@ describe('Searching Operator journey records', () => {
         ],
         hint: 'The exact ID, or all or part of application reference, accreditation number, registration number, organisation number or organisation name',
         filters: {
+          applicationType: [
+            'Accreditation',
+            'ORS change',
+            'Tonnage change',
+            'New registration',
+            'Annual charge'
+          ],
           status: [
             'Saved',
             'Started',
@@ -290,7 +298,6 @@ describe('Searching Operator journey records', () => {
             'Rejected',
             'Withdrawn'
           ],
-          year: years,
           material: [
             'Aluminium',
             'Fibre',
@@ -302,7 +309,7 @@ describe('Searching Operator journey records', () => {
           ],
           nation: ['England', 'Northern Ireland', 'Scotland', 'Wales']
         },
-        legends: 'Status Accreditation year Material Nation'
+        legends: 'Application type Status Material Nation'
       },
       {
         type: 'registrations',
@@ -426,11 +433,6 @@ describe('Searching Operator journey records', () => {
         ['A27ER5001120018PL', 'Approved']
       ],
       [
-        'accreditation-applications',
-        'Application reference',
-        ['AP27EA500500ABPL', 'Duly made']
-      ],
-      [
         'registrations',
         'Registration number',
         ['R25ER5001120018PL', 'Created']
@@ -482,7 +484,7 @@ describe('Searching Operator journey records', () => {
 
     test.each([
       ['accreditations', { accreditationNumber: null }],
-      ['accreditation-applications', { applicationReference: null }],
+      ['applications', { applicationReference: null }],
       ['registrations', { registrationNumber: null }],
       ['overseas-sites', { orsId: null }],
       ['overseas-sites', { orsId: '' }],
@@ -561,11 +563,7 @@ describe('Searching Operator journey records', () => {
 
     test.each([
       ['accreditations', 'A27ER5001120018PL', '6650f1c2a1b2c3d4e5f60801'],
-      [
-        'accreditation-applications',
-        'AP27EA500500ABPL',
-        '6650f1c2a1b2c3d4e5f60901'
-      ],
+      ['applications', 'AP27EA500500ABPL', '6650f1c2a1b2c3d4e5f60901'],
       ['registrations', 'R25ER5001120018PL', '6650f1c2a1b2c3d4e5f60802'],
       ['organisations', '500112', '6650f1c2a1b2c3d4e5f60718'],
       ['overseas-sites', 'ORS-0001', '6650f1c2a1b2c3d4e5f60a01']
@@ -655,12 +653,11 @@ describe('Searching Operator journey records', () => {
 
   describe('search and filters together (AC07, AC08, AC13)', () => {
     const url =
-      '/search?type=accreditation-applications&q=harbour&searchFields=organisationName&status=Submitted&status=DulyMade&year=2027&material=Plastic&nation=Wales'
+      '/search?type=applications&q=harbour&searchFields=organisationName&applicationType=Accreditation&status=Submitted&status=DulyMade&year=2027&material=Plastic&nation=Wales'
 
     test('are all sent, each value of a filter repeated, and the form shows them all', async () => {
-      const requests = useFakeOperatorJourney(
-        `${API}/accreditation-applications`,
-        () => resultsPage([items['accreditation-applications']()])
+      const requests = useFakeOperatorJourney(`${API}/applications`, () =>
+        resultsPage([items['applications']()])
       )
 
       const { $ } = await get(url)
@@ -668,6 +665,7 @@ describe('Searching Operator journey records', () => {
       expect(sentQuery(requests[0])).toEqual([
         ['q', 'harbour'],
         ['searchFields', 'organisationName'],
+        ['applicationType', 'Accreditation'],
         ['status', 'Submitted'],
         ['status', 'DulyMade'],
         ['year', '2027'],
@@ -676,10 +674,9 @@ describe('Searching Operator journey records', () => {
         ['pageNumber', '1'],
         ['limit', '50']
       ])
-      expect($('#type option:selected').val()).toBe(
-        'accreditation-applications'
-      )
+      expect($('#type option:selected').val()).toBe('applications')
       expect($('#q').val()).toBe('harbour')
+      expect(checked($, 'applicationType')).toEqual(['Accreditation'])
       expect(checked($, 'status')).toEqual(['Submitted', 'DulyMade'])
       expect(checked($, 'year')).toEqual(['2027'])
       expect(checked($, 'material')).toEqual(['Plastic'])
@@ -687,15 +684,15 @@ describe('Searching Operator journey records', () => {
     })
 
     test('each shows as a tag that removes it, back on the first page of the same type', async () => {
-      useFakeOperatorJourney(`${API}/accreditation-applications`, () =>
-        resultsPage([])
-      )
+      useFakeOperatorJourney(`${API}/applications`, () => resultsPage([]))
 
       const { $ } = await get(`${url}&page=2`)
 
-      const base = '/search?type=accreditation-applications'
-      const filters =
-        'status=Submitted&status=DulyMade&year=2027&material=Plastic&nation=Wales'
+      const base = '/search?type=applications'
+      const search = 'q=harbour&searchFields=organisationName'
+      const type = 'applicationType=Accreditation'
+      const statuses = 'status=Submitted&status=DulyMade'
+      const filters = `${type}&${statuses}&year=2027&material=Plastic&nation=Wales`
       expect(selectedTags($)).toEqual([
         {
           text: 'Remove search harbour',
@@ -706,24 +703,31 @@ describe('Searching Operator journey records', () => {
           href: `${base}&q=harbour&${filters}`
         },
         {
+          // RA-824 AC03: the accreditation year goes with it, as it applies
+          // to Accreditation applications only, so the link is not a search
+          // in error.
+          text: 'Remove application type Accreditation',
+          href: `${base}&${search}&${statuses}&material=Plastic&nation=Wales`
+        },
+        {
           text: 'Remove status Submitted',
-          href: `${base}&q=harbour&searchFields=organisationName&status=DulyMade&year=2027&material=Plastic&nation=Wales`
+          href: `${base}&${search}&${type}&status=DulyMade&year=2027&material=Plastic&nation=Wales`
         },
         {
           text: 'Remove status Duly made',
-          href: `${base}&q=harbour&searchFields=organisationName&status=Submitted&year=2027&material=Plastic&nation=Wales`
+          href: `${base}&${search}&${type}&status=Submitted&year=2027&material=Plastic&nation=Wales`
         },
         {
           text: 'Remove accreditation year 2027',
-          href: `${base}&q=harbour&searchFields=organisationName&status=Submitted&status=DulyMade&material=Plastic&nation=Wales`
+          href: `${base}&${search}&${type}&${statuses}&material=Plastic&nation=Wales`
         },
         {
           text: 'Remove material Plastic',
-          href: `${base}&q=harbour&searchFields=organisationName&status=Submitted&status=DulyMade&year=2027&nation=Wales`
+          href: `${base}&${search}&${type}&${statuses}&year=2027&nation=Wales`
         },
         {
           text: 'Remove nation Wales',
-          href: `${base}&q=harbour&searchFields=organisationName&status=Submitted&status=DulyMade&year=2027&material=Plastic`
+          href: `${base}&${search}&${type}&${statuses}&year=2027&material=Plastic`
         }
       ])
       expect($('[data-testid="clear-filters"]').attr('href')).toBe(base)
@@ -747,8 +751,8 @@ describe('Searching Operator journey records', () => {
     })
 
     test('are recorded in the audit log under the record type, with who searched, and no results', async () => {
-      useFakeOperatorJourney(`${API}/accreditation-applications`, () =>
-        resultsPage([items['accreditation-applications']()])
+      useFakeOperatorJourney(`${API}/applications`, () =>
+        resultsPage([items['applications']()])
       )
 
       await get(url)
@@ -757,11 +761,12 @@ describe('Searching Operator journey records', () => {
         {
           event: {
             category: 'search',
-            action: 'search-operator-journey-accreditation-applications'
+            action: 'search-operator-journey-applications'
           },
           context: {
             q: 'harbour',
             searchFields: ['organisationName'],
+            applicationType: ['Accreditation'],
             status: ['Submitted', 'DulyMade'],
             year: ['2027'],
             material: ['Plastic'],
@@ -1032,7 +1037,9 @@ describe('Searching Operator journey records', () => {
         missing('status'),
         ['with an empty status', { status: '' }]
       ],
-      'accreditation-applications': [
+      applications: [
+        missing('applicationType'),
+        ['with an empty application type', { applicationType: '' }],
         missing('applicationReference'),
         missing('status'),
         ['with an empty status', { status: '' }]
@@ -1060,7 +1067,7 @@ describe('Searching Operator journey records', () => {
     }
     const nouns = {
       accreditations: 'accreditations',
-      'accreditation-applications': 'accreditation applications',
+      applications: 'applications',
       registrations: 'registrations',
       organisations: 'organisations',
       'overseas-sites': 'overseas reprocessing sites'
@@ -1111,7 +1118,6 @@ describe('Searching Operator journey records', () => {
 
     test.each([
       ['accreditations', '6650f1c2a1b2c3d4e5f60801'],
-      ['accreditation-applications', '6650f1c2a1b2c3d4e5f60901'],
       ['registrations', '6650f1c2a1b2c3d4e5f60802'],
       ['overseas-sites', '6650f1c2a1b2c3d4e5f60a01']
     ])(
@@ -1184,6 +1190,427 @@ describe('Searching Operator journey records', () => {
 
       expect(banner($)).toContain('Overseas site countries are unavailable')
       expect(labels($, 'country')).toEqual([])
+    })
+  })
+
+  describe('Operator journey applications of every type (RA-824)', () => {
+    const APPLICATIONS = `${API}/applications`
+    const yearsOffered = accreditationYears().map(String)
+    const yearError =
+      'Select only Accreditation as the application type, or remove the accreditation year'
+
+    // One application of each type, most recently changed first, as the
+    // backend sends them: only an Accreditation application holds an
+    // accreditation number and year.
+    const ofEachType = () =>
+      [
+        ['Accreditation', 'AP27EA500500ABPL', 'DulyMade'],
+        ['OrsChange', 'AP27OC500500ABPL', 'Submitted'],
+        ['TonnageChange', 'AP27TC500500ABPL', 'Approved'],
+        ['NewRegistration', 'AP27NR500500ABPL', 'Started'],
+        ['AnnualCharge', 'AP27AC500500ABPL', 'Queried']
+      ].map(([applicationType, applicationReference, status], i) =>
+        items.applications({
+          id: `6650f1c2a1b2c3d4e5f6090${i}`,
+          applicationType,
+          applicationReference,
+          status,
+          ...(applicationType !== 'Accreditation' && {
+            accreditationNumber: null,
+            year: null
+          }),
+          updatedAt: `2026-11-2${5 - i}T09:14:03.123Z`
+        })
+      )
+
+    test('the record type is called Applications (AC01)', async () => {
+      useFakeOperatorJourney(APPLICATIONS, () => resultsPage([]))
+
+      const { $ } = await get('/search?type=applications')
+
+      expect(text($, '#type option:selected')).toBe(
+        'Operator journey: applications'
+      )
+      expect($('h1').text()).toBe('Search Operator journey applications')
+    })
+
+    test('the application type filter offers the five types (AC02)', async () => {
+      useFakeOperatorJourney(APPLICATIONS, () => resultsPage([]))
+
+      const { $ } = await get('/search?type=applications')
+
+      expect(
+        $('input[name="applicationType"]')
+          .closest('fieldset')
+          .find('legend')
+          .text()
+          .trim()
+      ).toBe('Application type')
+      expect(
+        $('input[name="applicationType"]')
+          .map((_i, input) => ({
+            value: $(input).val(),
+            label: text($, `label[for="${input.attribs.id}"]`)
+          }))
+          .get()
+      ).toEqual([
+        { value: 'Accreditation', label: 'Accreditation' },
+        { value: 'OrsChange', label: 'ORS change' },
+        { value: 'TonnageChange', label: 'Tonnage change' },
+        { value: 'NewRegistration', label: 'New registration' },
+        { value: 'AnnualCharge', label: 'Annual charge' }
+      ])
+      expect(checked($, 'applicationType')).toEqual([])
+    })
+
+    test('with no application type ticked, searches every type and shows each (AC01)', async () => {
+      const requests = useFakeOperatorJourney(APPLICATIONS, () =>
+        resultsPage(ofEachType())
+      )
+
+      const { $ } = await get('/search?type=applications')
+
+      expect(sentQuery(requests[0])).toEqual([
+        ['pageNumber', '1'],
+        ['limit', '50']
+      ])
+      expect(tableRows($).map((row) => row[1])).toEqual([
+        'Accreditation',
+        'ORS change',
+        'Tonnage change',
+        'New registration',
+        'Annual charge'
+      ])
+    })
+
+    test('with application types ticked, sends each and shows applications of any of them, each as a tag that removes it (AC01)', async () => {
+      const [, orsChange, , newRegistration] = ofEachType()
+      const requests = useFakeOperatorJourney(APPLICATIONS, () =>
+        resultsPage([orsChange, newRegistration])
+      )
+
+      const { response, $ } = await get(
+        '/search?type=applications&applicationType=OrsChange&applicationType=NewRegistration'
+      )
+
+      expect(response.statusCode).toBe(200)
+      expect(sentQuery(requests[0])).toEqual([
+        ['applicationType', 'OrsChange'],
+        ['applicationType', 'NewRegistration'],
+        ['pageNumber', '1'],
+        ['limit', '50']
+      ])
+      expect(checked($, 'applicationType')).toEqual([
+        'OrsChange',
+        'NewRegistration'
+      ])
+      expect(tableRows($).map((row) => row[1])).toEqual([
+        'ORS change',
+        'New registration'
+      ])
+      expect(selectedTags($)).toEqual([
+        {
+          text: 'Remove application type ORS change',
+          href: '/search?type=applications&applicationType=NewRegistration'
+        },
+        {
+          text: 'Remove application type New registration',
+          href: '/search?type=applications&applicationType=OrsChange'
+        }
+      ])
+    })
+
+    test('an application type that is not one of the five is a form error, with no search', async () => {
+      const { response, $ } = await get(
+        '/search?type=applications&applicationType=Reprocessing'
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(errorSummary($)).toEqual([
+        {
+          text: 'Select application type from the list',
+          href: '#applicationType'
+        }
+      ])
+      expect(searchAudits()).toEqual([])
+    })
+
+    test.each([
+      ['no application type', ''],
+      ['ORS change', '&applicationType=OrsChange'],
+      [
+        'Accreditation and Annual charge',
+        '&applicationType=Accreditation&applicationType=AnnualCharge'
+      ]
+    ])(
+      'with %s ticked, the accreditation year filter is not offered (AC03)',
+      async (_case, types) => {
+        useFakeOperatorJourney(APPLICATIONS, () => resultsPage([]))
+
+        const { response, $ } = await get(`/search?type=applications${types}`)
+
+        expect(response.statusCode).toBe(200)
+        expect(text($, '[data-testid="filters"] legend')).toBe(
+          'Application type Status Material Nation'
+        )
+        expect($('input[name="year"]')).toHaveLength(0)
+      }
+    )
+
+    test('with only Accreditation ticked, the accreditation year filter is offered, and a year is sent with it (AC03)', async () => {
+      const requests = useFakeOperatorJourney(APPLICATIONS, () =>
+        resultsPage([ofEachType()[0]])
+      )
+
+      const { $ } = await get(
+        '/search?type=applications&applicationType=Accreditation&year=2027'
+      )
+
+      expect(text($, '[data-testid="filters"] legend')).toBe(
+        'Application type Status Accreditation year Material Nation'
+      )
+      expect(labels($, 'year')).toEqual(yearsOffered)
+      expect(checked($, 'year')).toEqual(['2027'])
+      expect(sentQuery(requests[0])).toEqual([
+        ['applicationType', 'Accreditation'],
+        ['year', '2027'],
+        ['pageNumber', '1'],
+        ['limit', '50']
+      ])
+    })
+
+    test.each([
+      ['no application type', ''],
+      ['ORS change', '&applicationType=OrsChange'],
+      [
+        'Accreditation and Tonnage change',
+        '&applicationType=Accreditation&applicationType=TonnageChange'
+      ]
+    ])(
+      'a year with %s ticked is an error, never a search that silently leaves applications out (AC03, Tom’s decision 2)',
+      async (_case, types) => {
+        const { response, $ } = await get(
+          `/search?type=applications${types}&year=2027`
+        )
+
+        expect(response.statusCode).toBe(400)
+        expect(text($, 'title')).toBe(
+          'Error: Search Operator journey applications | RREPW Reg-Accred GOV.UK'
+        )
+        expect(errorSummary($)).toEqual([{ text: yearError, href: '#year' }])
+        // Shown with its error, so it can be removed.
+        expect(text($, '#year-error')).toBe(`Error: ${yearError}`)
+        expect(checked($, 'year')).toEqual(['2027'])
+        expect($('[data-testid="results"]')).toHaveLength(0)
+        expect(searchAudits()).toEqual([])
+      }
+    )
+
+    test('a year with another type and a form error elsewhere shows the other error first, as Joi finds it', async () => {
+      const { response, $ } = await get(
+        `/search?type=applications&q=${'a'.repeat(101)}&applicationType=OrsChange&year=2027`
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(errorSummary($)).toEqual([
+        { text: 'Search must be 100 characters or fewer', href: '#q' }
+      ])
+      expect(checked($, 'year')).toEqual(['2027'])
+    })
+
+    test('each row shows its reference, application type, status, organisation (name masked, and number) and last changed, most recently changed first (AC05, AC06)', async () => {
+      useFakeOperatorJourney(APPLICATIONS, () => resultsPage(ofEachType()))
+
+      const { response, $ } = await get('/search?type=applications')
+
+      expect(tableHeadings($)).toEqual([
+        'Application reference',
+        'Application type',
+        'Status',
+        'Organisation',
+        'Last changed'
+      ])
+      expect(tableRows($)).toEqual([
+        [
+          'AP27EA500500ABPL',
+          'Accreditation',
+          'Duly made',
+          'H********** P******* L** 500112',
+          '25 Nov 2026 09:14'
+        ],
+        [
+          'AP27OC500500ABPL',
+          'ORS change',
+          'Submitted',
+          'H********** P******* L** 500112',
+          '24 Nov 2026 09:14'
+        ],
+        [
+          'AP27TC500500ABPL',
+          'Tonnage change',
+          'Approved',
+          'H********** P******* L** 500112',
+          '23 Nov 2026 09:14'
+        ],
+        [
+          'AP27NR500500ABPL',
+          'New registration',
+          'Started',
+          'H********** P******* L** 500112',
+          '22 Nov 2026 09:14'
+        ],
+        [
+          'AP27AC500500ABPL',
+          'Annual charge',
+          'Queried',
+          'H********** P******* L** 500112',
+          '21 Nov 2026 09:14'
+        ]
+      ])
+      expect($('[data-testid="record-link"]').eq(1).attr('href')).toBe(
+        '/operator-journey/applications/6650f1c2a1b2c3d4e5f60901'
+      )
+      expect(text($, '.app-results-heading')).toBe(
+        '5 applications Most recently changed first'
+      )
+      expect(response.payload).not.toContain('Harbourside')
+    })
+
+    test('a search by reference sends the term with the ticked types, and shows the matching applications of each (AC04)', async () => {
+      const [, orsChange, , , annualCharge] = ofEachType()
+      const requests = useFakeOperatorJourney(APPLICATIONS, () =>
+        resultsPage([orsChange, annualCharge])
+      )
+
+      const { $ } = await get(
+        '/search?type=applications&q=500112&searchFields=organisationNumber&applicationType=OrsChange&applicationType=AnnualCharge'
+      )
+
+      expect(sentQuery(requests[0])).toEqual([
+        ['q', '500112'],
+        ['searchFields', 'organisationNumber'],
+        ['applicationType', 'OrsChange'],
+        ['applicationType', 'AnnualCharge'],
+        ['pageNumber', '1'],
+        ['limit', '50']
+      ])
+      expect(tableRows($).map((row) => row.slice(0, 2))).toEqual([
+        ['AP27OC500500ABPL', 'ORS change'],
+        ['AP27AC500500ABPL', 'Annual charge']
+      ])
+    })
+
+    test("an application type the page doesn't know is shown as stored and logged at Error, as an unknown status is (Tom's decision, RA-753)", async () => {
+      useFakeOperatorJourney(APPLICATIONS, () =>
+        resultsPage([items.applications({ applicationType: 'Reprocessing' })])
+      )
+
+      const { response, $ } = await get('/search?type=applications')
+
+      expect(response.statusCode).toBe(200)
+      expect($('[data-testid="unavailable"]')).toHaveLength(0)
+      expect(tableRows($)[0][1]).toBe('Reprocessing')
+      expect(errorLogs()).toEqual([
+        {
+          level: 'error',
+          fields: {
+            record: { type: 'applications', id: '6650f1c2a1b2c3d4e5f60901' },
+            applicationType: 'Reprocessing'
+          },
+          message: `epr-register-enrol-backend GET ${APPLICATIONS} returned an application type this page does not know`
+        }
+      ])
+    })
+
+    test("a status the page doesn't know is shown as stored, in grey, and logged at Error (Tom's decision)", async () => {
+      useFakeOperatorJourney(APPLICATIONS, () =>
+        resultsPage([items.applications({ status: 'Lapsed' })])
+      )
+
+      const { $ } = await get('/search?type=applications')
+
+      expect(tableRows($)[0][2]).toBe('Lapsed')
+      expect(
+        $('[data-testid="results"] tbody td')
+          .eq(2)
+          .find('.govuk-tag')
+          .attr('class')
+      ).toBe('govuk-tag govuk-tag--grey')
+      expect(errorLogs()).toEqual([
+        {
+          level: 'error',
+          fields: {
+            record: { type: 'applications', id: '6650f1c2a1b2c3d4e5f60901' },
+            status: 'Lapsed'
+          },
+          message: `epr-register-enrol-backend GET ${APPLICATIONS} returned a status this page does not know`
+        }
+      ])
+    })
+
+    test("a link made before the rename shows exactly what it showed: the Accreditation applications, every other parameter kept (Tom's decision 1)", async () => {
+      const { response } = await get(
+        '/search?type=accreditation-applications&q=harbour&status=Submitted&year=2027&page=2'
+      )
+
+      expect(response.statusCode).toBe(302)
+      expect(response.headers.location).toBe(
+        '/search?type=applications&q=harbour&status=Submitted&year=2027&page=2&applicationType=Accreditation'
+      )
+      expect(searchAudits()).toEqual([])
+
+      const requests = useFakeOperatorJourney(APPLICATIONS, () =>
+        resultsPage([])
+      )
+      const { response: followed } = await get(response.headers.location)
+
+      expect(followed.statusCode).toBe(200)
+      expect(sentQuery(requests[0])).toEqual([
+        ['q', 'harbour'],
+        ['applicationType', 'Accreditation'],
+        ['status', 'Submitted'],
+        ['year', '2027'],
+        ['pageNumber', '2'],
+        ['limit', '50']
+      ])
+    })
+
+    test('a link made before the rename searches Accreditation applications only, whatever application type it carries, as it always did', async () => {
+      const { response } = await get(
+        '/search?type=accreditation-applications&applicationType=OrsChange&applicationType=AnnualCharge'
+      )
+
+      expect(response.statusCode).toBe(302)
+      expect(response.headers.location).toBe(
+        '/search?type=applications&applicationType=Accreditation'
+      )
+    })
+
+    test('a search is recorded in the audit log as a search of applications', async () => {
+      useFakeOperatorJourney(APPLICATIONS, () => resultsPage([]))
+
+      await get('/search?type=applications&applicationType=OrsChange')
+
+      expect(
+        searchAudits().map(({ event, context }) => [event, context])
+      ).toEqual([
+        [
+          {
+            category: 'search',
+            action: 'search-operator-journey-applications'
+          },
+          {
+            q: '',
+            searchFields: [],
+            applicationType: ['OrsChange'],
+            status: [],
+            year: [],
+            material: [],
+            nation: [],
+            page: 1
+          }
+        ]
+      ])
     })
   })
 })

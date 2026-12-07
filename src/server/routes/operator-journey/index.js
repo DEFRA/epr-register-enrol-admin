@@ -153,8 +153,8 @@ async function coreDetails(record, resolve, logger) {
   return [
     {
       key: type.reference.heading,
-      value: referenceOf(page, document),
-      reference: true
+      value: referenceOf(page, document, logger),
+      reference: !page.referenceText
     },
     ...identityDetails(record, logger),
     ...page
@@ -252,7 +252,8 @@ async function recordPage({ type, page, recordId, record }, context) {
     linkedRecordsPanel(links, { document, id: recordId }, resolve),
     documentLinks(links, { document: shown, id: recordId }, resolve)
   ])
-  const title = referenceOf(page, document) ?? recordId
+  // The reference, the first core detail, read once.
+  const title = details[0].value ?? recordId
   return {
     pageTitle: title,
     heading: title,

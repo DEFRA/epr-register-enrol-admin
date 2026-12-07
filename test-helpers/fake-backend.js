@@ -415,3 +415,142 @@ export function useLinkedRecords({
   )
   return requests
 }
+
+// RA-823: the conflicts epr-register-enrol-backend's migration recorded.
+
+const MIGRATION_CONFLICT_KINDS = [
+  'OrsDetailsDiffer',
+  'InterimSiteDetailsDiffer',
+  'OrsIdMissing',
+  'InterimSiteRenumbered',
+  'DuplicateLiveApplications',
+  'RegistrationNumberDiffers',
+  'AccreditationNumberMissing',
+  'AccreditationAlreadyExists',
+  'ReExDetailsDiffer',
+  'SeededDetailsDiffer',
+  'SiteApprovalDatesDiffer',
+  'AccreditationNumberDiffers'
+]
+
+/**
+ * A stored migration conflict as GET
+ * /admin/operator-journey/migration-conflicts/{id} returns it: the raw
+ * Mongo document in relaxed extended JSON. It holds ids only, and leaves
+ * out a field it holds no value for (registrationId, orsId, siteNumber,
+ * winnerApplicationId).
+ */
+export function storedMigrationConflict(overrides = {}) {
+  return {
+    _id: { $oid: '6750a1b2c3d4e5f60718c001' },
+    kind: 'OrsDetailsDiffer',
+    reExRegistrationId: 'REX-REG-0042',
+    registrationId: { $oid: '6650f1c2a1b2c3d4e5f60802' },
+    orsId: 'ORS-0001',
+    winnerApplicationId: { $oid: '6716a3c09e4b2d1f8a5c7e30' },
+    applicationIds: [
+      { $oid: '6716a3c09e4b2d1f8a5c7e31' },
+      { $oid: '6716a3c09e4b2d1f8a5c7e32' }
+    ],
+    recordedAt: { $date: '2026-11-01T09:00:00Z' },
+    ...overrides
+  }
+}
+
+const idsOf = (conflict) =>
+  [conflict.winnerApplicationId, ...conflict.applicationIds]
+    .filter(Boolean)
+    .map(({ $oid }) => $oid)
+
+/**
+ * A conflict's search row, as the backend's RA-823 contract makes it from
+ * the stored document: its ids as text, null where not held, and how many
+ * distinct applications it names, the kept one included.
+ */
+export const migrationConflictRow = (conflict) => ({
+  id: conflict._id.$oid,
+  kind: conflict.kind,
+  reExRegistrationId: conflict.reExRegistrationId,
+  registrationId: conflict.registrationId?.$oid ?? null,
+  orsId: conflict.orsId ?? null,
+  siteNumber: conflict.siteNumber ?? null,
+  applicationCount: new Set(idsOf(conflict)).size,
+  recordedAt: new Date(conflict.recordedAt.$date).toISOString()
+})
+
+const SEARCH_FIELDS = {
+  id: (conflict) => [conflict._id.$oid],
+  reExRegistrationId: (conflict) => [conflict.reExRegistrationId],
+  registrationId: (conflict) => [conflict.registrationId?.$oid],
+  applicationId: idsOf,
+  orsId: (conflict) => [conflict.orsId]
+}
+
+const badRequest = (code) => HttpResponse.json({ code }, { status: 400 })
+
+/**
+ * A fake of GET /admin/operator-journey/migration-conflicts holding these
+ * conflicts, as the backend's RA-823 contract answers it: `q` matches each
+ * field searched (all five when none is named) exactly, `kind` is
+ * repeatable and any of them matches, newest first, a page of `limit` at a
+ * time. A parameter or kind it doesn't take is its 400.
+ *
+ * @param {object[]} conflicts as storedMigrationConflict returns them
+ */
+export const migrationConflictsHolding = (conflicts) => (request) => {
+  const params = new URL(request.url).searchParams
+  const accepted = ['q', 'searchFields', 'kind', 'pageNumber', 'limit']
+  if ([...params.keys()].some((name) => !accepted.includes(name))) {
+    return badRequest('unknown_parameter')
+  }
+  const kinds = params.getAll('kind')
+  if (kinds.some((kind) => !MIGRATION_CONFLICT_KINDS.includes(kind))) {
+    return badRequest('invalid_kind')
+  }
+  const fields = params.getAll('searchFields')
+  if (fields.some((field) => !(field in SEARCH_FIELDS))) {
+    return badRequest('invalid_search_fields')
+  }
+  const q = params.get('q')
+  const searched = fields.length ? fields : Object.keys(SEARCH_FIELDS)
+  const rows = conflicts
+    .filter((conflict) => !kinds.length || kinds.includes(conflict.kind))
+    .filter(
+      (conflict) =>
+        !q ||
+        searched.some((field) => SEARCH_FIELDS[field](conflict).includes(q))
+    )
+    .toSorted(
+      (a, b) =>
+        Date.parse(b.recordedAt.$date) - Date.parse(a.recordedAt.$date) ||
+        b._id.$oid.localeCompare(a._id.$oid)
+    )
+    .map(migrationConflictRow)
+  const pageNumber = Number(params.get('pageNumber'))
+  const limit = Number(params.get('limit'))
+  return resultsPage(rows.slice((pageNumber - 1) * limit, pageNumber * limit), {
+    totalItems: rows.length,
+    pageNumber,
+    limit
+  })
+}
+
+/**
+ * A fake of GET /admin/operator-journey/migration-conflicts/{id} holding
+ * these conflicts: each found by its `_id`, an id that isn't 24 hex
+ * characters is `400 invalid_id`, and any other is `404 record_not_found`.
+ *
+ * @param {...object} conflicts as storedMigrationConflict returns them
+ */
+export const migrationConflictHolding =
+  (...conflicts) =>
+  (request) => {
+    const id = new URL(request.url).pathname.split('/').at(-1)
+    if (!/^[\da-f]{24}$/i.test(id)) {
+      return badRequest('invalid_id')
+    }
+    const conflict = conflicts.find(({ _id }) => _id.$oid === id)
+    return conflict
+      ? HttpResponse.json(conflict)
+      : HttpResponse.json({ code: 'record_not_found' }, { status: 404 })
+  }

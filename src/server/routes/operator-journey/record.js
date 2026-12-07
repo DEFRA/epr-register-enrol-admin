@@ -1,7 +1,9 @@
 import Joi from 'joi'
 
 import { nationName } from '#/server/common/helpers/legacy-application.js'
+import { kindText } from '#/server/common/helpers/migration-conflict-record-type.js'
 import { held } from '#/server/common/helpers/record-types.js'
+import { ukDateTimeText } from '#/server/common/helpers/uk-date-time.js'
 
 /**
  * What the Operator journey Record page (RA-754) knows about each record
@@ -69,6 +71,7 @@ const registrationNumberLookup = (id) => ({
  * @property {boolean} versioned whether the type keeps every version of a record, so its page has a Versions tab (AC10)
  * @property {import('joi').Schema} schema what a stored document of the type must hold besides its `_id`
  * @property {string} reference the document's field holding its own reference, the first core detail and the page's heading, under the type's reference heading
+ * @property {(value: string, id: string, logger: import('pino').Logger) => string} [referenceText] the reference in words, when it is stored as a code
  * @property {(document: object) => Detail[]} details the type's other details, from the current version's document
  * @property {{ key: string, type: string, field: string, id: (document: object) => string | undefined }[]} lookups
  *   details only another record holds: its name, the record type to ask, the field of its search row that holds it, and the id of the record in the document
@@ -153,18 +156,59 @@ export const RECORD_PAGES = {
       }
     ],
     lookups: []
+  },
+  // RA-823: one conflict the Operator journey migration recorded. Not
+  // versioned: one document per conflict, its own `_id` is the id. It holds
+  // ids, ORS ids, site numbers, its kind and a date, never personal data
+  // (MigrationConflict.cs). Its registration and applications are its
+  // Linked records (linked-record-pages.js).
+  'migration-conflicts': {
+    versioned: false,
+    schema: Joi.object({
+      kind: Joi.string().required(),
+      // Blank when the Legacy application held none (the backend's RA-823
+      // contract): not held. The rest are absent when not held.
+      reExRegistrationId: blankable.required(),
+      registrationId: objectId,
+      orsId: blankable,
+      siteNumber: blankable,
+      winnerApplicationId: objectId,
+      applicationIds: Joi.array().items(objectId).required(),
+      recordedAt: Joi.object({ $date: Joi.string().isoDate().required() })
+        .unknown(true)
+        .required()
+    }).unknown(true),
+    reference: 'kind',
+    referenceText: kindText,
+    details: (document) => [
+      {
+        key: 'ReEx registration ID',
+        value: document.reExRegistrationId,
+        reference: true
+      },
+      { key: 'ORS ID', value: document.orsId, reference: true },
+      { key: 'Site number', value: document.siteNumber, reference: true },
+      { key: 'Recorded', value: ukDateTimeText(document.recordedAt.$date) }
+    ],
+    lookups: []
   }
 }
 
 /**
- * A document's own reference, as held: none when it holds none, or a blank.
+ * A document's own reference, as held: none when it holds none, or a blank;
+ * in words when the type stores it as a code (a conflict's kind).
  *
  * @param {RecordPage} page
  * @param {object} document
+ * @param {import('pino').Logger} logger
  * @returns {string | null | undefined}
  */
-export const referenceOf = (page, document) =>
-  held(asText(document[page.reference]))
+export function referenceOf(page, document, logger) {
+  const value = held(asText(document[page.reference]))
+  return page.referenceText
+    ? page.referenceText(value, document._id.$oid, logger)
+    : value
+}
 
 /**
  * The date a record's status last changed: when the oldest version in the

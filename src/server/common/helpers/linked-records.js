@@ -406,19 +406,40 @@ export const applicationsForWorkItem = operatorJourneyRecordsWhere(
   GUID
 )
 
+// How many lookups a page has in flight at once: every row and document
+// link still resolves, but a record with many links (an organisation's
+// applications, each with its Legacy Record page) asks for them a few at a
+// time, not all at once.
+const LOOKUPS_AT_ONCE = 5
+
 /**
  * Asks each question once per page, however many times the page asks it:
  * a document can name one record in several places, and the panel names
- * it again.
+ * it again. At most LOOKUPS_AT_ONCE questions are asked at a time; the rest
+ * wait their turn.
  *
  * @param {{ user: object, logger: import('pino').Logger }} context
  * @returns {(lookup: Lookup) => Promise<Found>}
  */
 export function linkResolver(context) {
   const asked = new Map()
+  const waiting = []
+  let running = 0
+  const ask = async (lookup) => {
+    if (running >= LOOKUPS_AT_ONCE) {
+      await new Promise((resolve) => waiting.push(resolve))
+    }
+    running++
+    try {
+      return await lookup.find(context)
+    } finally {
+      running--
+      waiting.shift()?.()
+    }
+  }
   return (lookup) => {
     if (!asked.has(lookup.key)) {
-      asked.set(lookup.key, lookup.find(context))
+      asked.set(lookup.key, ask(lookup))
     }
     return asked.get(lookup.key)
   }

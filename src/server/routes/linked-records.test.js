@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio'
-import { HttpResponse } from 'msw'
+import { HttpResponse, delay } from 'msw'
 import {
   afterAll,
   beforeAll,
@@ -14,7 +14,9 @@ import { createServer } from '#/server/server.js'
 import { recordLogs } from '#/test-helpers/record-logs.js'
 import { signIn, supportUser, useFakeEntra } from '#/test-helpers/fake-entra.js'
 import {
+  CASE_SENSITIVE_LINK_FILTERS,
   OPERATOR_JOURNEY_LINK_FILTERS,
+  legacyHolding,
   resultsPage,
   storedApplication,
   useFakeOperatorJourney,
@@ -146,6 +148,16 @@ function operatorJourneyBackend(held = records(), { pageSize = 1 } = {}) {
     const url = new URL(request.url)
     const params = url.searchParams
     const type = url.pathname.split('/').at(-1)
+    const accepted = OPERATOR_JOURNEY_LINK_FILTERS[type]
+    const unknown = [...params.keys()].find(
+      (name) =>
+        !['q', 'searchFields', 'pageNumber', 'limit', ...accepted].includes(
+          name
+        )
+    )
+    if (unknown) {
+      return HttpResponse.json({ code: 'unknown_parameter' }, { status: 400 })
+    }
     let rows = held[type] ?? []
     const q = params.get('q')
     if (q) {
@@ -154,12 +166,12 @@ function operatorJourneyBackend(held = records(), { pageSize = 1 } = {}) {
         String(r[field]).toLowerCase().includes(q.toLowerCase())
       )
     }
-    for (const name of OPERATOR_JOURNEY_LINK_FILTERS.filter((n) =>
-      params.has(n)
-    )) {
-      const value = params.get(name).toLowerCase()
+    for (const name of accepted.filter((n) => params.has(n))) {
+      const asMatched = (v) =>
+        CASE_SENSITIVE_LINK_FILTERS.has(name) ? v : v?.toLowerCase()
+      const value = asMatched(params.get(name))
       rows = rows.filter((r) =>
-        [r.links[name]].flat().some((v) => v?.toLowerCase() === value)
+        [r.links[name]].flat().some((v) => asMatched(v) === value)
       )
     }
     const pageNumber = Number(params.get('pageNumber'))
@@ -230,38 +242,49 @@ const WORK_ITEMS = [
   )
 ]
 
-// One versioned record's version and document.
-function serveVersioned(type, id, document) {
-  const versionId = `${id.slice(0, 20)}ffff`
+// One versioned record's versions and documents: the document given is the
+// current version, after any earlier ones, oldest first.
+function serveVersioned(type, id, document, earlier = []) {
+  const documents = [...earlier, document]
+  const versionIdOf = (version) =>
+    `${id.slice(0, 20)}${String(version).padStart(4, 'f')}`
+  const versions = documents.map((stored, i) => {
+    const version = i + 1
+    const isCurrent = version === documents.length
+    return {
+      id: versionIdOf(version),
+      version,
+      validFrom: `2026-11-0${version}T10:00:00.000Z`,
+      validTo: isCurrent
+        ? '9999-12-31T23:59:59.999Z'
+        : `2026-11-0${version + 1}T10:00:00.000Z`,
+      isCurrent,
+      status: stored.status,
+      lastChange: { reason: 'Created', changedBy: null },
+      stored
+    }
+  })
   useFakeOperatorJourney(`${API}/${type}/${id}/versions`, () =>
     HttpResponse.json({
       entityId: id,
-      totalVersions: 1,
-      items: [
-        {
-          id: versionId,
-          version: 1,
-          validFrom: '2026-11-01T10:00:00.000Z',
-          validTo: '9999-12-31T23:59:59.999Z',
-          isCurrent: true,
-          status: document.status,
-          lastChange: { reason: 'Created', changedBy: null }
-        }
-      ]
+      totalVersions: versions.length,
+      items: versions.map(({ stored, ...item }) => item).reverse()
     })
   )
-  useFakeOperatorJourney(`${API}/${type}/${versionId}`, () =>
-    HttpResponse.json({
-      _id: { $oid: versionId },
-      entityId: { $oid: id },
-      version: 1,
-      validFrom: { $date: '2026-11-01T10:00:00Z' },
-      validTo: { $date: '9999-12-31T23:59:59.999Z' },
-      isCurrent: true,
-      lastChange: { reason: 'Created' },
-      ...document
-    })
-  )
+  for (const { id: versionId, version, isCurrent, stored } of versions) {
+    useFakeOperatorJourney(`${API}/${type}/${versionId}`, () =>
+      HttpResponse.json({
+        _id: { $oid: versionId },
+        entityId: { $oid: id },
+        version,
+        validFrom: { $date: `2026-11-0${version}T10:00:00Z` },
+        validTo: { $date: '9999-12-31T23:59:59.999Z' },
+        isCurrent,
+        lastChange: { reason: 'Created' },
+        ...stored
+      })
+    )
+  }
 }
 
 const accreditationDocument = (overrides = {}) => ({
@@ -342,7 +365,7 @@ describe('Linked records (RA-755)', () => {
       serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend(),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
       useLinkedWorkItems({ workItems: workItemSearch(WORK_ITEMS) })
 
@@ -410,12 +433,25 @@ describe('Linked records (RA-755)', () => {
 
     test('follows a linked record to its page, on its current version (AC03)', async () => {
       serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
-      serveVersioned('registrations', REGISTRATION, {
-        status: 'Approved',
-        registrationNumber: REGISTRATION_NUMBER,
-        material: 'Plastic',
-        organisationId: { $oid: ORGANISATION }
-      })
+      // Two versions: the link must open the current one, not the first.
+      serveVersioned(
+        'registrations',
+        REGISTRATION,
+        {
+          status: 'Approved',
+          registrationNumber: REGISTRATION_NUMBER,
+          material: 'Glass',
+          organisationId: { $oid: ORGANISATION }
+        },
+        [
+          {
+            status: 'Created',
+            registrationNumber: REGISTRATION_NUMBER,
+            material: 'Plastic',
+            organisationId: { $oid: ORGANISATION }
+          }
+        ]
+      )
       useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
 
       const { $ } = await get(PAGE)
@@ -426,9 +462,13 @@ describe('Linked records (RA-755)', () => {
 
       expect(followed.response.statusCode).toBe(200)
       expect(followed.$('h1').text()).toBe(REGISTRATION_NUMBER)
+      expect(href).toBe(ojHref('registrations', REGISTRATION))
       expect(followed.$('[data-testid="version-caption"]').text()).toBe(
-        'version 1 of 1 (current)'
+        'version 2 of 2 (current)'
       )
+      // Only the current version holds Glass.
+      expect(documentText(followed.$)).toContain('"material": "Glass"')
+      expect(documentText(followed.$)).not.toContain('Plastic')
     })
 
     test('lists no work items for an accreditation with no number yet (a blank one), and asks for none', async () => {
@@ -683,10 +723,9 @@ describe('Linked records (RA-755)', () => {
       })
       const backend = useLinkedRecords({
         operatorJourney: operatorJourneyBackend(),
-        legacy: () =>
-          HttpResponse.json(
-            storedApplication({ applicationReference: undefined })
-          )
+        legacy: legacyHolding(
+          storedApplication({ applicationReference: undefined })
+        )
       })
       useLinkedWorkItems({
         workItem: () => HttpResponse.json(workItemResponse())
@@ -874,7 +913,7 @@ describe('Linked records (RA-755)', () => {
       )
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend(held),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
       // A re-accreditation and an overseas site change naming its number
       // (RA-755).
@@ -1080,7 +1119,7 @@ describe('Linked records (RA-755)', () => {
       })
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend(),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
 
       const { $ } = await get(ojHref('overseas-sites', SITE))
@@ -1196,6 +1235,54 @@ describe('Linked records (RA-755)', () => {
           new URL(request.url).searchParams.getAll('operatorOrganisationId')
         )
       ).toEqual([[REEX_ORGANISATION]])
+    })
+
+    test('looks up every application’s Legacy Record page, a few at a time, never all at once', async () => {
+      useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
+        HttpResponse.json({
+          _id: { $oid: ORGANISATION },
+          reExOrganisationId: REEX_ORGANISATION
+        })
+      )
+      const ids = Array.from(
+        { length: 12 },
+        (_v, i) => `6716a3c09e4b2d1f8a5c7f${String(i).padStart(2, '0')}`
+      )
+      const held = records()
+      held['accreditation-applications'] = ids.map((id, i) =>
+        row(
+          id,
+          { applicationReference: `AP27EA5005${String(i).padStart(2, '0')}` },
+          { reExOrganisationId: REEX_ORGANISATION }
+        )
+      )
+      const holding = legacyHolding(
+        ...ids.map((id, i) =>
+          storedApplication({
+            _id: { $oid: id },
+            applicationReference: `AP27EA5005${String(i).padStart(2, '0')}`
+          })
+        )
+      )
+      let inFlight = 0
+      let mostInFlight = 0
+      useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(held, { pageSize: 100 }),
+        legacy: async (request) => {
+          inFlight++
+          mostInFlight = Math.max(mostInFlight, inFlight)
+          await delay(10)
+          inFlight--
+          return holding(request)
+        }
+      })
+
+      const { $ } = await get(ojHref('organisations', ORGANISATION))
+
+      // Every row resolves: nothing is left out.
+      expect(panel($)[2][1].split(' ')).toHaveLength(12)
+      expect(mostInFlight).toBeGreaterThan(1)
+      expect(mostInFlight).toBeLessThanOrEqual(5)
     })
 
     test('says its work items are unavailable when management-be cannot be read, and logs it', async () => {
@@ -1335,7 +1422,7 @@ describe('Linked records (RA-755)', () => {
     })
 
     test('keeps the page and says so when linked records cannot be read, and logs it', async () => {
-      useLinkedRecords({
+      const backend = useLinkedRecords({
         operatorJourney: () => HttpResponse.json({}, { status: 502 })
       })
       useFakeRecord(() => HttpResponse.json(stored()))
@@ -1357,8 +1444,40 @@ describe('Linked records (RA-755)', () => {
         ['Organisation', 'Unavailable']
       ])
       // Its application, registration, accreditation and organisation by
-      // id, and its registration and accreditation by number.
-      expect(errorLogs(logs)).toHaveLength(6)
+      // id, and its registration and accreditation by number: each lookup
+      // logged once, naming the search that failed.
+      expect(errorLogs(logs).sort()).toEqual(
+        [
+          `${BACKEND} GET ${API}/accreditation-applications returned 502`,
+          `${BACKEND} GET ${API}/accreditations returned 502`,
+          `${BACKEND} GET ${API}/accreditations returned 502`,
+          `${BACKEND} GET ${API}/organisations returned 502`,
+          `${BACKEND} GET ${API}/registrations returned 502`,
+          `${BACKEND} GET ${API}/registrations returned 502`
+        ].sort()
+      )
+      expect(
+        backend.operatorJourney
+          .map((request) => {
+            const url = new URL(request.url)
+            return `${url.pathname.split('/').at(-1)} ${[
+              ...url.searchParams.keys()
+            ]
+              .filter((name) => !['pageNumber', 'limit'].includes(name))
+              .map((name) => `${name}=${url.searchParams.get(name)}`)
+              .join('&')}`
+          })
+          .sort()
+      ).toEqual(
+        [
+          `accreditation-applications q=${APPLICATION}&searchFields=id`,
+          `registrations q=${REGISTRATION}&searchFields=id`,
+          `accreditations q=${ACCREDITATION}&searchFields=id`,
+          `organisations reExOrganisationId=${REEX_ORGANISATION}`,
+          `registrations q=${stored().registrationReference}&searchFields=registrationNumber`,
+          `accreditations q=${stored().accreditationReference}&searchFields=accreditationNumber`
+        ].sort()
+      )
     })
   })
 
@@ -1382,7 +1501,7 @@ describe('Linked records (RA-755)', () => {
       useFakeWorkItem({ workItem: () => reAccreditation() })
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend(),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
 
       const { response, $ } = await get(PAGE)
@@ -1537,7 +1656,7 @@ describe('Linked records (RA-755)', () => {
       })
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend(),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
 
       const { $ } = await get(PAGE)
@@ -1555,7 +1674,7 @@ describe('Linked records (RA-755)', () => {
       )
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend(held),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
 
       const { $ } = await get(PAGE)
@@ -1574,7 +1693,7 @@ describe('Linked records (RA-755)', () => {
           request.url.includes('/registrations?')
             ? HttpResponse.json({ code: 'query_timeout' }, { status: 503 })
             : backend(request),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
 
       const { $ } = await get(PAGE)
@@ -1607,7 +1726,7 @@ describe('Linked records (RA-755)', () => {
       })
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend(),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
 
       const { $ } = await get(PAGE)
@@ -1642,7 +1761,7 @@ describe('Linked records (RA-755)', () => {
       })
       const backend = useLinkedRecords({
         operatorJourney: operatorJourneyBackend(),
-        legacy: () => HttpResponse.json(storedApplication())
+        legacy: legacyHolding(storedApplication())
       })
 
       const { $ } = await get(`/work-items/${OTHER_WORK_ITEM}`)

@@ -335,20 +335,53 @@ export function storedOrganisation(overrides = {}) {
 }
 
 /**
- * The Operator journey searches' exact-match filters for the records that
- * link to another (RA-755), as epr-register-enrol-backend takes them: a
- * fake search matches a row by the value it holds under `links[name]`.
+ * The exact-match filters each Operator journey search takes for the
+ * records that link to another (RA-755), as epr-register-enrol-backend
+ * declares them per type: any other filter is `400 unknown_parameter`. An
+ * ObjectId or GUID filter matches whatever its case; `reExOrganisationId`
+ * matches exactly, case and all. A fake search matches a row by the value it
+ * holds under `links[name]`.
  */
-export const OPERATOR_JOURNEY_LINK_FILTERS = [
-  'registrationId',
-  'applicationId',
-  'overseasSiteId',
-  'organisationId',
-  'reExOrganisationId',
-  'caseManagementWorkItemId',
-  'proposedByApplicationId',
-  'interimSiteProposedByApplicationId'
-]
+export const OPERATOR_JOURNEY_LINK_FILTERS = {
+  accreditations: ['registrationId', 'applicationId', 'overseasSiteId'],
+  'accreditation-applications': [
+    'registrationId',
+    'reExOrganisationId',
+    'caseManagementWorkItemId'
+  ],
+  registrations: ['organisationId'],
+  'overseas-sites': [
+    'registrationId',
+    'proposedByApplicationId',
+    'interimSiteProposedByApplicationId'
+  ],
+  organisations: ['reExOrganisationId']
+}
+
+/** The link filters matched exactly, case and all. */
+export const CASE_SENSITIVE_LINK_FILTERS = new Set(['reExOrganisationId'])
+
+/**
+ * A fake of GET /admin/accreditation-applications/{reference} holding these
+ * Legacy applications: each is found by its `_id` or its application
+ * reference, and any other reference is the backend's 404.
+ *
+ * @param {...object} applications as storedApplication returns them
+ */
+export const legacyHolding =
+  (...applications) =>
+  (request) => {
+    const reference = decodeURIComponent(
+      new URL(request.url).pathname.split('/').at(-1)
+    )
+    const application = applications.find(
+      ({ _id, applicationReference }) =>
+        _id.$oid === reference || applicationReference === reference
+    )
+    return application
+      ? HttpResponse.json(application)
+      : HttpResponse.json({ code: 'application_not_found' }, { status: 404 })
+  }
 
 /**
  * Serve the lookups a record page makes for its Linked records (RA-755)

@@ -44,6 +44,11 @@ const OFFLINE_CHANNELS = { BankTransfer: 'Bank transfer' }
 const offlineChannel = (channel) =>
   channel ? (OFFLINE_CHANNELS[channel] ?? channel) : NOT_HELD
 
+// RA-860: the agency's GOV.UK Pay service that took a card payment. Card
+// payments made before it was recorded have none.
+const govUkPayService = (service) =>
+  service ? `${service} service` : 'service not recorded'
+
 // The submission reference, and a warning when Case Management refused the
 // card payment for any of the applications: its work item is still unpaid
 // there and someone must mark it paid by hand.
@@ -128,7 +133,7 @@ export const PAYMENTS = {
     const created = ukDateTime(item.createdAt)
     const method =
       item.method === 'GovUkPay'
-        ? `GOV.UK Pay · attempt ${item.attempt}`
+        ? `GOV.UK Pay · ${govUkPayService(item.govUkPayService)} · attempt ${item.attempt}`
         : `Offline · ${offlineChannel(item.offlineChannel)}`
     return [
       {
@@ -169,6 +174,7 @@ export const PAYMENTS = {
     submissionReference: Joi.string().allow(null, ''),
     regulatorCode: Joi.string().required(),
     attempt: Joi.number().integer().required(),
+    govUkPayService: Joi.string().allow(null),
     offlineChannel: Joi.string().allow(null),
     createdAt: Joi.string().isoDate().required(),
     applications: Joi.array()

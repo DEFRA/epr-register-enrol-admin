@@ -29,12 +29,14 @@ const jwks = {
   keys: [{ ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256' }]
 }
 
-const idToken = (issuer, { roles, ...user }, nonce) =>
+// The subject is the user's oid, as Entra ID's is, unless a test gives a user
+// a sub of its own to leave the oid claim out.
+const idToken = (issuer, { roles, sub, ...user }, nonce) =>
   new SignJWT({ ...user, ...(roles?.length && { roles }), nonce })
     .setProtectedHeader({ alg: 'RS256', kid: 'test' })
     .setIssuer(issuer)
     .setAudience(CLIENT_ID)
-    .setSubject(user.oid)
+    .setSubject(sub ?? user.oid)
     .setIssuedAt()
     .setExpirationTime('1h')
     .sign(privateKey)
@@ -125,17 +127,25 @@ export const sessionCookie = (response) =>
 
 /**
  * Sign in through the service's real routes, as a browser would: press the
- * button, sign in at the provider, follow it back to the callback.
+ * button, sign in at the provider, follow it back to the callback. Give a
+ * cookie to sign in from a browser that already has a session.
  */
-export async function signIn(server, fakeEntra, user, { returnTo } = {}) {
+export async function signIn(
+  server,
+  fakeEntra,
+  user,
+  { returnTo, cookie } = {}
+) {
+  const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''
   const start = await server.inject({
-    url: `/auth/sign-in/entra${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''}`
+    url: `/auth/sign-in/entra${query}`,
+    headers: cookie ? { cookie } : {}
   })
   const authorizeUrl = new URL(start.headers.location)
   const code = fakeEntra.issueCode(user, authorizeUrl.searchParams.get('nonce'))
   const callback = await server.inject({
     url: `/auth/callback?${new URLSearchParams({ code, state: authorizeUrl.searchParams.get('state') })}`,
-    headers: { cookie: sessionCookie(start) }
+    headers: { cookie: sessionCookie(start) ?? cookie }
   })
   return { authorizeUrl, callback, cookie: sessionCookie(callback) }
 }

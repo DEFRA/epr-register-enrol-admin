@@ -7,7 +7,21 @@ import {
   useFakeEntra,
   userWithoutRole
 } from '#/test-helpers/fake-entra.js'
-import { resultsPage, useFakeBackend } from '#/test-helpers/fake-backend.js'
+import { HttpResponse } from 'msw'
+import {
+  resultsPage,
+  storedApplication,
+  storedOrganisation,
+  useFakeBackend,
+  useFakeOperatorJourney,
+  useFakeRecord,
+  useLinkedRecords
+} from '#/test-helpers/fake-backend.js'
+import {
+  WORK_ITEM_ID,
+  useFakeCaseManagement,
+  useFakeWorkItem
+} from '#/test-helpers/fake-management-be.js'
 
 // The only routes anyone can reach without the role, and why. Adding a route
 // here is a decision for review: everything else needs a signed-in user with
@@ -25,6 +39,13 @@ const publicRoutes = new Map([
   ['GET /cookies', 'the cookie policy, linked from every page'],
   ['POST /cookies', 'the cookie banner on the sign-in page']
 ])
+
+const ORGANISATION_ID = '6650f1c2a1b2c3d4e5f60718'
+const PARAMETERS = {
+  id: WORK_ITEM_ID,
+  recordType: 'organisations',
+  recordId: ORGANISATION_ID
+}
 
 const routeKey = (route) => `${route.method.toUpperCase()} ${route.path}`
 
@@ -73,10 +94,20 @@ describe('Every route', () => {
     const protectedPages = () =>
       routes
         .filter((route) => route.method === 'get' && needsRole(route))
-        .map((route) => route.path.replaceAll(/{[^}]+}/g, 'placeholder'))
+        .map((route) =>
+          // A work item ID must be a GUID, an Operator journey record's an
+          // ObjectId of a type that has no versions; any other parameter
+          // takes a word.
+          route.path.replaceAll(
+            /{([^}]+)}/g,
+            (_match, name) => PARAMETERS[name] ?? 'placeholder'
+          )
+        )
 
-    test('includes the search page', () => {
-      expect(protectedPages()).toContain('/search')
+    test('includes the search pages', () => {
+      expect(protectedPages()).toEqual(
+        expect.arrayContaining(['/search', '/work-items'])
+      )
     })
 
     test('sends a signed-out user to sign in', async () => {
@@ -95,7 +126,16 @@ describe('Every route', () => {
     })
 
     test('serves a signed-in user with the role', async () => {
+      // Each page's Linked records (RA-755), none found.
+      useLinkedRecords()
       useFakeBackend(() => resultsPage([]))
+      useFakeRecord(() => HttpResponse.json(storedApplication()))
+      useFakeOperatorJourney(
+        `/admin/operator-journey/organisations/${ORGANISATION_ID}`,
+        () => HttpResponse.json(storedOrganisation())
+      )
+      useFakeCaseManagement()
+      useFakeWorkItem()
       const { cookie } = await signIn(server, useFakeEntra(), supportUser)
       for (const path of protectedPages()) {
         const response = await server.inject({ url: path, headers: { cookie } })

@@ -58,7 +58,7 @@ Compose starts Redis, the Entra ID stub and this service. If port 3000 is taken,
 
 ### Running against a local backend
 
-The search page reads Legacy accreditation applications from [`epr-register-enrol-backend`](https://github.com/DEFRA/epr-register-enrol-backend) (`GET /admin/accreditation-applications`, specified in its `docs/openapi/admin-api.yaml`). Run the backend from the [`epr-register-enrol`](https://github.com/DEFRA/epr-register-enrol) umbrella repo's Compose stack, which serves it on <http://localhost:8080>, the default `BACKEND_URL`, and run this service with `npm run dev`. Inside this repo's Compose stack, `localhost` is the admin container itself, so the default doesn't reach the backend.
+The search page reads Legacy accreditation applications (the record type a `/search` URL with no `type` shows) from [`epr-register-enrol-backend`](https://github.com/DEFRA/epr-register-enrol-backend) (`GET /admin/accreditation-applications`, specified in its `docs/openapi/admin-api.yaml`). Run the backend from the [`epr-register-enrol`](https://github.com/DEFRA/epr-register-enrol) umbrella repo's Compose stack, which serves it on <http://localhost:8080>, the default `BACKEND_URL`, and run this service with `npm run dev`. Inside this repo's Compose stack, `localhost` is the admin container itself, so the default doesn't reach the backend.
 
 The backend only answers clients it knows, and checks each call's HMAC signature, even locally. Give both sides the same secret:
 
@@ -67,14 +67,29 @@ The backend only answers clients it knows, and checks each call's HMAC signature
 
 Without a backend, or with a mismatched secret, the search page stays up and shows "Legacy accreditation application data is unavailable right now", and the reason is logged at `error`.
 
-| Variable                    | Default                    | What it is                                                                                        |
-| --------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------- |
-| `BACKEND_URL`               | `http://localhost:8080`    | Where `epr-register-enrol-backend` is. Set per environment in `cdp-app-config`.                   |
-| `BACKEND_API_SHARED_SECRET` | empty (calls go unsigned)  | Secret. The HMAC secret the backend knows as `AUTH_SHARED_SECRET__ADMIN`. Required in production. |
-| `BACKEND_API_CLIENT_ID`     | `epr-register-enrol-admin` | The `x-cdp-client-id` sent; matches the admin entry in the backend's `ServiceClients`.            |
-| `BACKEND_API_TIMEOUT_MS`    | `12000`                    | How long to wait for the backend before showing the banner.                                       |
+The search page's record type choice also offers the Operator journey collections, from the same backend with the same secret: one search per type under `GET /admin/operator-journey/` (accreditations, accreditation applications, registrations, organisations and overseas sites), and the countries for the overseas sites' Country filter from `GET /admin/operator-journey/overseas-site-countries`. Without them the page shows a banner saying which data is unavailable.
 
-The Case Management API is not called yet. See [docs/environments.md](docs/environments.md) for what each environment talks to.
+An Operator journey result opens its record's page, `/operator-journey/{type}/{id}` (RA-754), where `{id}` is the result's `id`. For accreditations, accreditation applications, registrations and overseas sites the page lists the record's versions with `GET /admin/operator-journey/{type}/{id}/versions`, reads the current version's document (and the earlier version asked for with `?version={number}`) with `GET /admin/operator-journey/{type}/{versionId}`, and looks up an accreditation's registration number and application reference, which only those records hold, with the types' own searches (`q={id}&searchFields=id`). An organisation is not versioned: its page reads `GET /admin/operator-journey/organisations/{id}` and has no Versions tab. Each page shows a banner saying what is unavailable when a call fails, and a 404 page for a record the backend has no document for.
+
+| Variable                    | Default                    | What it is                                                                                                              |
+| --------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `BACKEND_URL`               | `http://localhost:8080`    | Where `epr-register-enrol-backend` is. Set per environment in `cdp-app-config`. Required in every deployed environment. |
+| `BACKEND_API_SHARED_SECRET` | empty (calls go unsigned)  | Secret. The HMAC secret the backend knows as `AUTH_SHARED_SECRET__ADMIN`. Required in every deployed environment.       |
+| `BACKEND_API_CLIENT_ID`     | `epr-register-enrol-admin` | The `x-cdp-client-id` sent; matches the admin entry in the backend's `ServiceClients`.                                  |
+| `BACKEND_API_TIMEOUT_MS`    | `12000`                    | How long to wait for the backend before showing the banner.                                                             |
+
+Each record page (an Operator journey record, a Legacy application's Record page and a work item's page) has a Linked records panel under its core details (RA-755), listing the records one hop away, and links each id its document names to that record's page, marking an id no record has "Not found". The records it names are found with the searches above (`q={id}&searchFields=id`, or a number narrowed to an exact match), `GET /admin/accreditation-applications/{reference}` for a Legacy application, and management-be's `GET /work-items/{id}`; the records naming it with the Operator journey searches' exact-match filters (`registrationId`, `applicationId`, `overseasSiteId`, `proposedByApplicationId`, `interimSiteProposedByApplicationId`, `organisationId`, `reExOrganisationId`, `caseManagementWorkItemId`) and the work items naming it with management-be's exact `GET /work-items` filters, whatever the work item's type: `accreditationNumber` (`payload.accreditationId` or `payload.accreditationReference`) for an accreditation, `registrationNumber` (`payload.registrationNumber` or `payload.registrationReference`) for a registration and `operatorOrganisationId` for an organisation, every page of each. A value the record holds that cannot be looked up (an id that is not one), and a lookup that fails, show "Unavailable" in the panel and a banner, and are logged at `error`; neither is ever shown as "Not found". A value the record does not hold (missing or blank) is "None".
+
+The work items page (Case management) reads from [`epr-register-enrol-management-be`](https://github.com/DEFRA/epr-register-enrol-management-be) (`GET /work-items` and `GET /work-items/re-accreditation/states`), and checks each work item against Legacy with the backend's `GET /admin/accreditation-application-statuses` and `GET /admin/case-management-status-mapping`. Each work item's page (`/work-items/{id}`) reads `GET /work-items/{id}`, the state list and, for a re-accreditation, `GET /work-items/re-accreditation/{id}/prior-year`. The umbrella Compose stack serves management-be on <http://localhost:8085>, the default `MANAGEMENT_API_URL`. Run in Development, management-be accepts unsigned calls, which only a local Admin UI may send; to sign them, give management-be `AUTH_SHARED_SECRET__ADMIN_UI=<a local secret>` and this service `MANAGEMENT_API_SHARED_SECRET=<the same secret>`.
+
+| Variable                       | Default                    | What it is                                                                                                                    |
+| ------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `MANAGEMENT_API_URL`           | `http://localhost:8085`    | Where `epr-register-enrol-management-be` is. Set per environment in `cdp-app-config`. Required in every deployed environment. |
+| `MANAGEMENT_API_SHARED_SECRET` | empty (calls go unsigned)  | Secret. The HMAC secret management-be knows as `AUTH_SHARED_SECRET__ADMIN_UI`. Required in every deployed environment.        |
+| `MANAGEMENT_API_CLIENT_ID`     | `epr-register-enrol-admin` | The `x-cdp-client-id` sent; management-be's `Auth__AdminUiClientId`.                                                          |
+| `MANAGEMENT_API_TIMEOUT_MS`    | `12000`                    | How long to wait for management-be before showing the banner.                                                                 |
+
+See [docs/environments.md](docs/environments.md) for what each environment talks to.
 
 ## Checks
 
@@ -98,7 +113,7 @@ Deployments to each environment are made from the [CDP Portal](https://portal.cd
 
 ## Platform notes
 
-- **Sessions:** Redis when deployed, in memory locally. Override with `SESSION_CACHE_ENGINE` (`redis` or `memory`). Memory is not suitable for deployed environments: it is not shared between instances.
+- **Sessions:** Redis when deployed, in memory locally. Override with `SESSION_CACHE_ENGINE` (`redis` or `memory`). Memory is not suitable for deployed environments: it is not shared between instances. A session ends four hours after the last request, or after `SESSION_IDLE_TIMEOUT` milliseconds (20 minutes by default) without one, whichever comes first; after an idle timeout the user is sent to sign in again, and whether Entra ID asks for their credentials is up to its own session (RA-857).
 - **Outbound proxy:** CDP sets `HTTP_PROXY` when deployed. This service's `defaults.env` in [`cdp-app-config`](https://github.com/DEFRA/cdp-app-config) sets `NODE_USE_ENV_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so Node.js routes outbound requests through the proxy with no code. Change `NO_PROXY` there, not in the service.
 - **Dependency overrides:** `overrides` in `package.json` force patched versions of `joi` into `blankie` (which depends on the old `@hapi/joi`) and `hapi-pulse`, to fix high-severity advisories in the versions they ask for. Remove each one once that package depends on a patched `joi` itself.
 - **Windows line endings:** if Prettier reports line-ending changes, run `git config --global core.autocrlf false`.

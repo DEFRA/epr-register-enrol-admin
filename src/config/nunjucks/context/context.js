@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs'
 import { config } from '#/config/config.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
 import { hasRequiredRole } from '#/server/common/helpers/auth/user-session.js'
+import { RECORD_PATH } from '#/server/common/helpers/legacy-application.js'
+import { WORK_ITEMS_PATH } from '#/server/common/helpers/case-management.js'
+import { PAYMENTS_TYPE } from '#/server/common/helpers/record-types.js'
 
 const logger = createLogger()
 const assetPath = config.get('assetPath')
@@ -46,7 +49,22 @@ export function context(request) {
           {
             href: '/search',
             text: 'Operator journey',
-            current: request.path === '/search'
+            current:
+              (request.path === '/search' &&
+                request.query?.type !== PAYMENTS_TYPE) ||
+              request.path.startsWith(`${RECORD_PATH}/`)
+          },
+          {
+            href: `/search?type=${PAYMENTS_TYPE}`,
+            text: 'Payments',
+            current:
+              request.path === '/search' &&
+              request.query?.type === PAYMENTS_TYPE
+          },
+          {
+            href: WORK_ITEMS_PATH,
+            text: 'Case management',
+            current: request.path === WORK_ITEMS_PATH
           }
         ]
       : [],

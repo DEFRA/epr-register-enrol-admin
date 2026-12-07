@@ -5,6 +5,16 @@ import { mswServer } from './msw-server.js'
 // Where the default config looks for epr-register-enrol-backend.
 export const BACKEND_URL = 'http://localhost:8080'
 
+// The people in the stored documents, whose details tests check are masked.
+const PHONE = '07700 900123'
+const MARY_CLARKE = 'Mary Clarke'
+const MARY_CLARKE_EMAIL = 'mary.clarke@example.com'
+
+// The accreditation the Operator journey fixtures describe: its entity id and
+// number, the same in its search item, its versions and its documents.
+const ACCREDITATION_ENTITY_ID = '6650f1c2a1b2c3d4e5f60801'
+const ACCREDITATION_NUMBER = 'A27ER5001120018PL'
+
 /**
  * A stored Legacy accreditation application as GET
  * /admin/accreditation-applications returns it, personal data included,
@@ -40,7 +50,7 @@ export function legacyApplication(overrides = {}) {
     submitterContactDetails: {
       fullName: 'Sam Contact',
       email: 'sam.contact@example.com',
-      phone: '07700 900123',
+      phone: PHONE,
       jobTitle: 'Compliance manager'
     },
     prns: { signatories: [{ fullName: 'Pat Signatory' }] },
@@ -75,3 +85,333 @@ export const resultsPage = (
   items,
   { totalItems = items.length, pageNumber = 1, limit = 50 } = {}
 ) => HttpResponse.json({ pageNumber, limit, totalItems, items })
+
+/**
+ * A stored Legacy accreditation application as GET
+ * /admin/accreditation-applications/{reference} returns it: the raw Mongo
+ * document in relaxed extended JSON, personal data included, with enums
+ * stored as numbers.
+ */
+export function storedApplication(overrides = {}) {
+  return {
+    _id: { $oid: '6716a3c09e4b2d1f8a5c7e30' },
+    organisationId: '8f3b2c1a-6d4e-4f5a-9b7c-2e1d0a9f8c76',
+    orgId: 500318,
+    organisationName: 'Testmore Glass Ltd',
+    year: 2027,
+    isExporter: false,
+    nation: 'Scotland',
+    siteAddress: 'Unit 4, Furnace Industrial Estate, Glasgow',
+    companiesHouseNumber: 'SC000000',
+    permitNumbers: [],
+    materialType: 'Glass',
+    applicationStatus: 'Approved',
+    applicationReference: 'AP27EA500500ABPL',
+    caseManagementWorkItemId: {
+      $binary: { base64: '4EuaMm8dTCKoXl08nA8aJA==', subType: '04' }
+    },
+    registrationReference: 'R25ER5003180009GL',
+    accreditationReference: 'A27ER5003180009GL',
+    withdrawalReason: '',
+    submittedBy: {
+      fullName: MARY_CLARKE,
+      jobTitle: 'Operations Director',
+      email: MARY_CLARKE_EMAIL
+    },
+    submitterContactDetails: {
+      fullName: 'Sam Contact',
+      email: 'sam@example.com',
+      phone: PHONE
+    },
+    updatedAt: { $date: '2026-12-03T15:12:00Z' },
+    version: 14,
+    prns: {
+      plannedTonnageBand: 2,
+      authorisers: [{ fullName: MARY_CLARKE, email: MARY_CLARKE_EMAIL }],
+      sectionStatus: 3
+    },
+    retiredField: 'kept as stored',
+    ...overrides
+  }
+}
+
+/**
+ * Serve epr-register-enrol-backend's read of one application for this test,
+ * and record each request it receives.
+ *
+ * @param {() => Response | Promise<Response>} respond
+ */
+export function useFakeRecord(respond) {
+  const requests = []
+  mswServer.use(
+    http.get(
+      `${BACKEND_URL}/admin/accreditation-applications/:reference`,
+      ({ request }) => {
+        requests.push(request)
+        return respond()
+      }
+    )
+  )
+  return requests
+}
+
+/**
+ * An Operator journey item as GET /admin/operator-journey/accreditations
+ * returns it (RA-753 contract).
+ */
+export function operatorJourneyAccreditation(overrides = {}) {
+  return {
+    id: ACCREDITATION_ENTITY_ID,
+    accreditationNumber: ACCREDITATION_NUMBER,
+    status: 'Approved',
+    year: 2027,
+    tonnageBand: 'up_to_5000',
+    registrationId: '6650f1c2a1b2c3d4e5f60802',
+    registrationNumber: 'R25ER5001120018PL',
+    material: 'Plastic',
+    organisation: {
+      id: '6650f1c2a1b2c3d4e5f60718',
+      name: 'Harbourside Plastics Ltd',
+      number: 500112
+    },
+    updatedAt: '2026-11-20T09:14:03.123Z',
+    ...overrides
+  }
+}
+
+/**
+ * Serve one of epr-register-enrol-backend's Operator journey searches, or its
+ * overseas site countries, for this test, and record each request it receives.
+ *
+ * @param {string} path e.g. /admin/operator-journey/accreditations
+ * @param {(request: Request) => Response | Promise<Response>} respond
+ */
+export function useFakeOperatorJourney(path, respond) {
+  const requests = []
+  mswServer.use(
+    http.get(`${BACKEND_URL}${path}`, ({ request }) => {
+      requests.push(request)
+      return respond(request)
+    })
+  )
+  return requests
+}
+
+/**
+ * A Case Management user's id, as a version's `lastChange.changedBy` can hold
+ * one instead of a name (admin-api.yaml, `OperatorJourneyChange`).
+ */
+export const CHANGED_BY_USER_ID = 'b7d2e9f0-4c1a-4e8b-9f3d-2a6c8e1b5d47'
+
+/**
+ * One item of GET /admin/operator-journey/{type}/{entityId}/versions (RA-754
+ * contract): a version's summary. `validTo` is the backend's end-of-time
+ * sentinel while the version is current.
+ */
+export function versionItem(overrides = {}) {
+  return {
+    id: '6650f1c2a1b2c3d4e5f60a04',
+    version: 4,
+    validFrom: '2026-11-01T10:00:00.000Z',
+    validTo: '9999-12-31T23:59:59.999Z',
+    isCurrent: true,
+    status: 'Approved',
+    lastChange: {
+      reason: 'TonnageBandChanged',
+      changedBy: 'Sam Support',
+      correlationId: '0af7651916cd43dd8448eb211c80319c',
+      applicationId: null,
+      details: null
+    },
+    ...overrides
+  }
+}
+
+/**
+ * The versions of an accreditation as the backend lists them, newest first:
+ * Approved (v1), Suspended (v2), Approved again (v3) and its tonnage band
+ * changed (v4, current), so its status last changed at v3.
+ */
+export function accreditationVersions() {
+  const lastChange = (reason, changedBy = null) => ({
+    reason,
+    changedBy,
+    correlationId: null,
+    applicationId: null,
+    details: null
+  })
+  return [
+    versionItem(),
+    versionItem({
+      id: '6650f1c2a1b2c3d4e5f60a03',
+      version: 3,
+      validFrom: '2026-10-20T09:00:00.000Z',
+      validTo: '2026-11-01T10:00:00.000Z',
+      isCurrent: false,
+      lastChange: lastChange('Reinstated', CHANGED_BY_USER_ID)
+    }),
+    versionItem({
+      id: '6650f1c2a1b2c3d4e5f60a02',
+      version: 2,
+      validFrom: '2026-10-10T09:00:00.000Z',
+      validTo: '2026-10-20T09:00:00.000Z',
+      isCurrent: false,
+      status: 'Suspended',
+      lastChange: lastChange('Suspended')
+    }),
+    versionItem({
+      id: '6650f1c2a1b2c3d4e5f60a01',
+      version: 1,
+      validFrom: '2026-10-01T09:00:00.000Z',
+      validTo: '2026-10-10T09:00:00.000Z',
+      isCurrent: false,
+      lastChange: lastChange('ApplicationApproved')
+    })
+  ]
+}
+
+/** The versions list's response: every version, and how many there are. */
+export const versionsResponse = (
+  items = accreditationVersions(),
+  { entityId = ACCREDITATION_ENTITY_ID, ...overrides } = {}
+) =>
+  HttpResponse.json({
+    entityId,
+    totalVersions: items.length,
+    items,
+    ...overrides
+  })
+
+/**
+ * An accreditation's stored version document as GET
+ * /admin/operator-journey/accreditations/{id} returns it: the raw Mongo
+ * document in relaxed extended JSON, personal data included.
+ */
+export function storedAccreditationVersion(overrides = {}) {
+  return {
+    _id: { $oid: '6650f1c2a1b2c3d4e5f60a04' },
+    entityId: { $oid: ACCREDITATION_ENTITY_ID },
+    version: 4,
+    validFrom: { $date: '2026-11-01T10:00:00Z' },
+    validTo: { $date: '9999-12-31T23:59:59.999Z' },
+    isCurrent: true,
+    lastChange: { reason: 'TonnageBandChanged', changedBy: 'Sam Support' },
+    registrationId: { $oid: '6650f1c2a1b2c3d4e5f60802' },
+    applicationId: { $oid: '6650f1c2a1b2c3d4e5f60901' },
+    year: 2027,
+    accreditationNumber: ACCREDITATION_NUMBER,
+    status: 'Approved',
+    tonnageBand: 'up_to_5000',
+    signatories: [
+      {
+        fullName: MARY_CLARKE,
+        email: MARY_CLARKE_EMAIL,
+        phone: PHONE
+      }
+    ],
+    ...overrides
+  }
+}
+
+/** A stored organisation, which has no versions. */
+export function storedOrganisation(overrides = {}) {
+  return {
+    _id: { $oid: '6650f1c2a1b2c3d4e5f60718' },
+    reExOrganisationId: 'a7d1c2e3-0000-4000-8000-000000000718',
+    organisationNumber: 500112,
+    name: 'Harbourside Plastics Ltd',
+    tradingName: 'Harbourside',
+    contactDetails: { fullName: 'Jo Bloggs', email: 'jo.bloggs@example.com' },
+    users: [
+      { contactId: 'c-1', fullName: 'Ann Lee', email: 'ann@example.org' }
+    ],
+    partnership: {
+      type: 'ltd',
+      partners: [{ name: 'Pat Lee', type: 'individual' }]
+    },
+    updatedAt: { $date: '2026-11-20T09:14:03.123Z' },
+    ...overrides
+  }
+}
+
+/**
+ * The exact-match filters each Operator journey search takes for the
+ * records that link to another (RA-755), as epr-register-enrol-backend
+ * declares them per type: any other filter is `400 unknown_parameter`. An
+ * ObjectId or GUID filter matches whatever its case; `reExOrganisationId`
+ * matches exactly, case and all. A fake search matches a row by the value it
+ * holds under `links[name]`.
+ */
+export const OPERATOR_JOURNEY_LINK_FILTERS = {
+  accreditations: ['registrationId', 'applicationId', 'overseasSiteId'],
+  'accreditation-applications': [
+    'registrationId',
+    'reExOrganisationId',
+    'caseManagementWorkItemId'
+  ],
+  registrations: ['organisationId'],
+  'overseas-sites': [
+    'registrationId',
+    'proposedByApplicationId',
+    'interimSiteProposedByApplicationId'
+  ],
+  organisations: ['reExOrganisationId']
+}
+
+/** The link filters matched exactly, case and all. */
+export const CASE_SENSITIVE_LINK_FILTERS = new Set(['reExOrganisationId'])
+
+/**
+ * A fake of GET /admin/accreditation-applications/{reference} holding these
+ * Legacy applications: each is found by its `_id` or its application
+ * reference, and any other reference is the backend's 404.
+ *
+ * @param {...object} applications as storedApplication returns them
+ */
+export const legacyHolding =
+  (...applications) =>
+  (request) => {
+    const reference = decodeURIComponent(
+      new URL(request.url).pathname.split('/').at(-1)
+    )
+    const application = applications.find(
+      ({ _id, applicationReference }) =>
+        _id.$oid === reference || applicationReference === reference
+    )
+    return application
+      ? HttpResponse.json(application)
+      : HttpResponse.json({ code: 'application_not_found' }, { status: 404 })
+  }
+
+/**
+ * Serve the lookups a record page makes for its Linked records (RA-755)
+ * with nothing found, unless a test serves them itself: every Operator
+ * journey search finds no records, and the backend has no Legacy
+ * application with the reference asked for. Handlers a test adds later
+ * take precedence. Each request is recorded under its name.
+ *
+ * @param {object} [respond]
+ * @param {(request: Request) => Response} [respond.operatorJourney]
+ * @param {(request: Request) => Response} [respond.legacy]
+ */
+export function useLinkedRecords({
+  operatorJourney = () => resultsPage([]),
+  legacy = () =>
+    HttpResponse.json({ code: 'application_not_found' }, { status: 404 })
+} = {}) {
+  const requests = { operatorJourney: [], legacy: [] }
+  mswServer.use(
+    http.get(`${BACKEND_URL}/admin/operator-journey/:type`, ({ request }) => {
+      requests.operatorJourney.push(request)
+      return operatorJourney(request)
+    }),
+    http.get(
+      `${BACKEND_URL}/admin/accreditation-applications/:reference`,
+      ({ request }) => {
+        requests.legacy.push(request)
+        return legacy(request)
+      }
+    )
+  )
+  return requests
+}

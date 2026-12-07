@@ -1,73 +1,95 @@
 import { auditSearch } from '#/server/common/helpers/audit.js'
-import { searchLegacyAccreditationApplications } from '#/server/common/helpers/backend-api/backend-api.js'
+import { statusCodes } from '#/server/common/constants/status-codes.js'
+import { searchRecords } from '#/server/common/helpers/backend-api/backend-api.js'
+import { PAGE_SIZE, resultsSummary } from '#/server/common/helpers/paging.js'
 import {
-  PAGE_SIZE,
-  SEARCH_FIELDS,
-  accreditationYears,
-  STATUSES,
+  RECORD_TYPES,
+  filterOptions,
+  recordTypeOf,
+  tickedValues
+} from '#/server/common/helpers/record-types.js'
+import {
+  checkboxItems,
+  errorByField
+} from '#/server/common/helpers/search-form.js'
+import {
+  SEARCH_PATH,
   formFromRawQuery,
-  pagination,
-  resultRow,
   searchErrors,
   searchHref,
   searchQuery,
-  selectedFilters
+  selectedFilters,
+  typeHref
 } from './search-form.js'
 
-const PAGE_TITLE = 'Search accreditation applications'
+// The page's title when the record type asked for isn't one.
+const NO_TYPE_TITLE = 'Search records'
 
-const checkboxItems = (options, ticked) =>
-  options.map(({ value, text }) => ({
+const typeItems = (chosen) =>
+  RECORD_TYPES.map(({ value, text }) => ({
     value,
     text,
-    checked: ticked.includes(value)
+    selected: value === chosen?.value
   }))
 
-// A year from a shared URL that isn't one of the usual ones is offered too,
-// so the form still shows what is being filtered on. Something that isn't a
-// year at all is not.
-const yearItems = (year) => [
-  { value: '', text: 'Any year', checked: !year },
-  ...[
-    ...new Set(
-      [...accreditationYears().map(String), year].filter((v) =>
-        /^\d{4}$/.test(v)
-      )
-    )
-  ].map((value) => ({ value, text: value, checked: value === year }))
-]
-
-function searchPage(h, { form, errors = [], ...model }) {
-  return h.view('search/index', {
-    pageTitle: errors.length ? `Error: ${PAGE_TITLE}` : PAGE_TITLE,
-    heading: PAGE_TITLE,
-    form,
-    statusItems: checkboxItems(STATUSES, form.status),
-    yearItems: yearItems(form.year),
-    searchFieldItems: checkboxItems(SEARCH_FIELDS, form.searchFields),
-    errors,
-    errorByField: Object.fromEntries(
-      errors.map(({ field, text }) => [field, { text }])
-    ),
-    ...model
-  })
+// A filter's choices: checkboxes, or, for a filter of one value, radios led
+// by the choice that is no filter.
+function filterItems(filter, value, offered) {
+  const ticked = tickedValues(filter, value)
+  const items = checkboxItems(filterOptions(filter, ticked, offered), ticked)
+  return filter.any === undefined
+    ? items
+    : [{ value: '', text: filter.any, checked: !ticked.length }, ...items]
 }
 
-function results(criteria, page) {
-  const from = (page.pageNumber - 1) * page.limit + 1
-  const lastPage = Math.ceil(page.totalItems / page.limit)
+/**
+ * The values to offer for each of the type's filters that has no options of
+ * its own, by filter, and a banner message for each that can't be had.
+ */
+async function offeredValues(recordType, logger) {
+  const openFilters = recordType.filters.filter((filter) => filter.offered)
+  const offers = await Promise.all(
+    openFilters.map((filter) => filter.offered(logger))
+  )
   return {
-    rows: page.items.map(resultRow),
-    totalItems: page.totalItems,
-    from,
-    to: from + page.items.length - 1,
-    // A shared link to a page the results no longer reach.
-    pastEnd:
-      page.items.length === 0 && page.totalItems > 0 && criteria.page > lastPage
-        ? { lastPage, href: searchHref({ ...criteria, page: lastPage }) }
-        : undefined,
-    pagination: pagination(criteria, page)
+    offered: Object.fromEntries(
+      openFilters.map(({ name }, i) => [name, offers[i].values])
+    ),
+    unavailable: openFilters
+      .filter((_filter, i) => !offers[i].ok)
+      .map((filter) => filter.unavailable)
   }
+}
+
+function searchPage(
+  h,
+  { recordType, form, errors = [], offered = {}, unavailable = [], ...model }
+) {
+  const title = recordType?.title ?? NO_TYPE_TITLE
+  return h.view('search/index', {
+    pageTitle: errors.length ? `Error: ${title}` : title,
+    heading: title,
+    form,
+    typeItems: typeItems(recordType),
+    ...(recordType && {
+      recordType,
+      searchFieldItems: checkboxItems(
+        recordType.searchFields,
+        form.searchFields
+      ),
+      filters: recordType.filters.map((filter) => ({
+        name: filter.name,
+        heading: filter.heading,
+        radios: filter.any !== undefined,
+        items: filterItems(filter, form[filter.name], offered[filter.name])
+      })),
+      clearHref: typeHref(recordType)
+    }),
+    unavailable,
+    errors,
+    errorByField: errorByField(errors),
+    ...model
+  })
 }
 
 export const search = {
@@ -76,36 +98,71 @@ export const search = {
     register(server) {
       server.route({
         method: 'GET',
-        path: '/search',
+        path: SEARCH_PATH,
         options: {
           validate: {
             query: searchQuery,
             // Show the form again with what was wrong, not an error page.
-            failAction(request, h, error) {
+            async failAction(request, h, error) {
+              const type = request.query.type
+              const recordType = recordTypeOf(type === '' ? undefined : type)
               return searchPage(h, {
-                form: formFromRawQuery(request.query),
-                errors: searchErrors(error)
+                recordType,
+                form: recordType && formFromRawQuery(request.query, recordType),
+                errors: searchErrors(error, recordType),
+                ...(recordType &&
+                  (await offeredValues(recordType, request.logger)))
               })
-                .code(400)
+                .code(statusCodes.badRequest)
                 .takeover()
             }
           }
         },
         async handler(request, h) {
-          const criteria = request.query
-          auditSearch(request.auth.credentials.user, criteria)
+          const { type, ...criteria } = request.query
+          const recordType = recordTypeOf(type)
 
-          const result = await searchLegacyAccreditationApplications(
-            { ...criteria, limit: PAGE_SIZE },
-            request.logger
+          auditSearch(
+            recordType.auditAction,
+            request.auth.credentials.user,
+            criteria
           )
 
+          const [result, open] = await Promise.all([
+            searchRecords(
+              recordType,
+              { ...criteria, limit: PAGE_SIZE },
+              request.logger
+            ),
+            offeredValues(recordType, request.logger)
+          ])
+          const href = (changed) => searchHref(recordType, changed)
+
           return searchPage(h, {
-            form: { ...criteria, year: String(criteria.year ?? '') },
-            selectedFilters: selectedFilters(criteria),
-            ...(result.ok
-              ? { results: results(criteria, result.page) }
-              : { unavailable: true })
+            recordType,
+            form: criteria,
+            offered: open.offered,
+            unavailable: [
+              ...(result.ok ? [] : [recordType.unavailable]),
+              ...open.unavailable
+            ],
+            selectedFilters: selectedFilters(
+              recordType,
+              criteria,
+              open.offered
+            ),
+            ...(result.ok && {
+              results: {
+                rows: result.page.items.map((item) =>
+                  recordType.row(item, request.logger)
+                ),
+                ...resultsSummary(
+                  criteria,
+                  { ...result.page, itemCount: result.page.items.length },
+                  href
+                )
+              }
+            })
           })
         }
       })

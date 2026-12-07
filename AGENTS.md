@@ -45,8 +45,9 @@ picking one silently.
 - It reads from two Reg-Accred backends. More may follow.
   - **Accreditation API**: `DEFRA/epr-register-enrol-backend` (operator journey
     data). The client is `src/server/common/helpers/backend-api/` (RA-740).
-  - **Case Management API**: `DEFRA/epr-register-enrol-management-be` (no
-    client yet).
+  - **Case Management API**: `DEFRA/epr-register-enrol-management-be` (case
+    management work items). The client is
+    `src/server/common/helpers/backend-api/management-api.js` (RA-751).
 - Internal only: served on `*.cdp-int.defra.cloud` URLs, reachable over the
   CDP VPN. There is no public route.
 - Users hold SC clearance. That is a people and process control; the code
@@ -77,6 +78,59 @@ An endpoint that only internal tooling such as this one should call (for
 example, one returning records as stored, personal data included) goes under
 `/admin/` on the backend, with its own OpenAPI spec, apart from the API other
 services use. `epr-register-enrol-backend`'s is `docs/openapi/admin-api.yaml`.
+
+### The Regulator view is a copy of management-fe's
+
+A work item's Regulator view (RA-752 AC09) shows a work item laid out as
+Case management shows it, so it reuses
+[`DEFRA/epr-register-enrol-management-fe`](https://github.com/DEFRA/epr-register-enrol-management-fe)'s
+view code. There is no shared package to import it from, so it is a copy, of
+management-fe `origin/main` at **`0bd3b85`**:
+
+- `src/server/routes/work-items/regulator-view/`: every file but
+  `regulator-view.js`, `work-item-types.js` and `assignment.js`, which are
+  built from several management-fe files (each header names them), and
+  `regulator-view.test.js`, which is the Admin UI's own;
+- `src/server/common/components/case-header/` and `case-tabs/`;
+- `src/server/common/templates/partials/work-items/summary-macros.njk`, and
+  `regulator-view.njk`, built from several management-fe templates;
+- `src/config/nunjucks/filters/format-date.js` and its test;
+- `src/client/images/defra-logo-wide.svg`, the logo in management-fe's
+  header;
+- `test-helpers/real-operator-submission-payload.js`, which the ported tests
+  read.
+
+The Regulator view styles in `src/client/stylesheets/components/_work-item.scss`
+follow management-fe's, in its colours, but are written again, not copied:
+compare them by class name.
+
+The Regulator view is read-only. It shows management-fe's header (the Defra
+logo and the service navigation, with "Work items" and "Sign out" as text, not
+links), the case header and tabs, and the right-hand panels' text only: who
+the work item is assigned to, the closed line, and the Outcome panel. It
+leaves out everything that changes a work item: every action, button, form
+and link in the right-hand panels (assigning, the due date, the decision and
+contact steps, Query, Withdraw), and the actions panel itself while the work
+item is open. `regulator-view.njk`'s header lists all of it.
+
+Each file's header names its management-fe source and lists every change the
+Admin UI makes to it, besides import paths. Comments copied from
+management-fe describe management-fe: a file or layer named in one is
+management-fe's unless the comment says otherwise. Issue-tracker ids are
+left out of the copy.
+
+To bring the copy up to date with management-fe:
+
+1. Fetch management-fe and list what changed in each source file since the
+   copy: `git -C <management-fe> diff 0bd3b85 origin/main -- <source path>`
+   (the paths are in the headers).
+2. Apply each change to the copy, keeping the changes its header lists.
+3. Diff each copy against its source,
+   `diff <(git -C <management-fe> show origin/main:<source path>) <copy>`,
+   and check that every difference other than an import path is in its
+   header.
+4. Change `0bd3b85` to the new commit in every header and here, and run the
+   tests.
 
 ## Auth: user auth and service-to-service auth are separate
 
@@ -120,18 +174,28 @@ drift: HMAC request signing and the backend client in
 `epr-register-enrol-management-fe`, `src/server/common/helpers/backend-api/`
 (`sign-request.js`, `backend-api.js`).
 
-**Service-to-service auth is built** for the Accreditation API (RA-740), in
-`src/server/common/helpers/backend-api/`. The signing in `sign-request.js`
-follows management-fe's, with one difference: management-be's signed payload
-also carries the user's role and nation, and `epr-register-enrol-backend`'s
-does not. Each backend's payload must match what that backend verifies; for
-this one that is `ServiceClientAuthenticationHandler`, and
-`sign-request.test.js` pins the backend's own known signature.
+**Service-to-service auth is built** for both backends, in
+`src/server/common/helpers/backend-api/`: one signer (`sign-request.js`) and
+one signed GET (`signed-get.js`) that each backend's client
+(`backend-api.js`, `management-api.js`) calls with its own URL, secret and
+trust headers. The signing follows management-fe's. It signs the six-line v3
+payload when a call sends no role or nation, and the eight-line one (role and
+nation after the user name) when it sends either, as management-be's
+`ClientIdAuthenticationHandler.ComputeSignature` chooses (its ADR-0007).
 
-`sign-request.js` takes only the client ID and signs empty user lines, so it
-cannot call the Case Management API as it stands. Before it can, it has to
-sign the signed-in user's ID, name, role and nation, as management-fe's does,
-and be checked against what management-be verifies.
+- `epr-register-enrol-backend` is called as the Admin UI alone: client ID,
+  empty user lines, six-line form, as its `ServiceClientAuthenticationHandler`
+  checks.
+- `epr-register-enrol-management-be` is called on behalf of the signed-in
+  user: client ID, the user's ID and name (trimmed and URI-encoded, since a
+  header carries only Latin-1 and loses outer spaces; signed as sent), the role
+  `Waste.SupportUser.ReadOnly` and no nation header (the nation line is
+  signed empty), eight-line form. management-be knows this caller as
+  `Auth__AdminUiClientId` and lets it read `GET /work-items`,
+  `GET /work-items/re-accreditation/states` (RA-751), `GET /work-items/{id}`
+  and `GET /work-items/re-accreditation/{id}/prior-year` (RA-752) only.
+
+`sign-request.test.js` pins each backend's own known signature.
 
 ## Errors: tell the user, keep them on the page
 
@@ -279,12 +343,25 @@ cleared for display.
   session and shown unmasked in the header and on the access-denied page
   (RA-738, AC06 and AC08), because they tell users which account they are
   using and need no protection from the person they belong to.
+- **Exception: who changed each version, on the Operator journey Record
+  page's Versions tab.** Its "Changed by" column shows each version's
+  `lastChange.changedBy` as stored (RA-754: AC08 over AC11, PO decision, Adam
+  Slack, 2026-12-03), because support staff need to know who made a change.
+  The route takes that one field, by name, from the stored versions list;
+  everything else on the page is masked, and `changedBy` stays masked in every
+  document and on every other page.
+- Links unmask nothing. The ids a page links (RA-755's Linked records and
+  the ids in a document) are read from the masked document, so an id inside
+  a masked section (an Operator journey application's `details`) is neither
+  linked nor looked up, and a link's text is the record's reference or id,
+  never a name.
 - All masking goes through one shared helper, used by views and by anything
   that logs or audits a value, so the rules live in one place and are tested
   there.
 - Showing a personal field unmasked is a deliberate, reviewed change: name the
   field and the reason in the PR. The question of masking stays open on epic
-  RA-639; until it is settled, masking applies everywhere, prod and non-prod.
+  RA-639; until it is settled, masking applies everywhere, prod and non-prod,
+  but for the exceptions above.
 
 ## Quality gates
 

@@ -43,7 +43,9 @@ export function signInScope() {
 }
 
 export const callbackUrl = () => `${config.get('appBaseUrl')}/auth/callback`
-export const signedOutUrl = () => `${config.get('appBaseUrl')}/auth/signed-out`
+export const SIGNED_OUT_PATH = '/auth/signed-out'
+export const signedOutUrl = () =>
+  `${config.get('appBaseUrl')}${SIGNED_OUT_PATH}`
 
 let discovered
 
@@ -66,7 +68,7 @@ export function getOidcConfig() {
       isStub() ? { execute: [client.allowInsecureRequests] } : undefined
     )
     .catch((error) => {
-      discovered = undefined
+      discovered = null
       throw error
     })
   return discovered

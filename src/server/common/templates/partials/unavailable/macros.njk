@@ -1,0 +1,20 @@
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+
+{#
+  The banner a record page shows when something it reads is unavailable
+  (AGENTS.md, Errors): each message names what failed, in plain words.
+
+  @param {string[]} messages
+#}
+{% macro unavailableBanner(messages) %}
+  {% set unavailableHtml %}
+    {% for message in messages %}
+      <p class="govuk-notification-banner__heading">{{ message }}</p>
+    {% endfor %}
+  {% endset %}
+  {{ govukNotificationBanner({
+    titleText: "Important",
+    html: unavailableHtml,
+    attributes: { "data-testid": "unavailable" }
+  }) }}
+{% endmacro %}

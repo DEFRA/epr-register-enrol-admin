@@ -6,7 +6,12 @@ import convictFormatWithValidator from 'convict-format-with-validator'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
+// This service's name to the backends it calls, and in its cookie names.
+const serviceId = 'epr-register-enrol-admin'
+
 const fourHoursMs = 14400000
+const twentyMinutesMs = 1200000
+const oneYearMs = 31536000000 // 365 days
 const oneWeekMs = 604800000
 
 const isProduction = process.env.NODE_ENV === 'production'
@@ -173,7 +178,7 @@ export const config = convict({
   },
   backendApi: {
     url: {
-      doc: 'Base URL of epr-register-enrol-backend (the Accreditation API). Set per environment in cdp-app-config. The default is where the epr-register-enrol umbrella Compose stack serves it.',
+      doc: 'Base URL of epr-register-enrol-backend (the Accreditation API). Set per environment in cdp-app-config; every deployed environment refuses to start with the default, which is where the epr-register-enrol umbrella Compose stack serves it locally.',
       format: httpUrl,
       default: 'http://localhost:8080',
       env: 'BACKEND_URL'
@@ -187,15 +192,42 @@ export const config = convict({
     clientId: {
       doc: 'Who this service is to epr-register-enrol-backend: the x-cdp-client-id it sends, and the ClientId of the admin entry in the backend’s ServiceClients config.',
       format: String,
-      default: 'epr-register-enrol-admin',
+      default: serviceId,
       env: 'BACKEND_API_CLIENT_ID'
     },
     sharedSecret: {
-      doc: 'HMAC-SHA256 secret this service signs its calls to epr-register-enrol-backend with. The backend verifies it as AUTH_SHARED_SECRET__ADMIN. Empty sends calls unsigned (a fake backend, or none); a real backend refuses them. Production refuses to start without it.',
+      doc: 'HMAC-SHA256 secret this service signs its calls to epr-register-enrol-backend with. The backend verifies it as AUTH_SHARED_SECRET__ADMIN. Every deployed environment refuses to start without it. Only local may leave it empty, which sends calls unsigned (a fake backend, or none).',
       format: String,
       default: '',
       sensitive: true,
       env: 'BACKEND_API_SHARED_SECRET'
+    }
+  },
+  managementApi: {
+    url: {
+      doc: 'Base URL of epr-register-enrol-management-be (the Case Management API). Set per environment in cdp-app-config; every deployed environment refuses to start with the default, which is where the epr-register-enrol umbrella Compose stack serves it locally.',
+      format: httpUrl,
+      default: 'http://localhost:8085',
+      env: 'MANAGEMENT_API_URL'
+    },
+    timeoutMs: {
+      doc: 'How long to wait for epr-register-enrol-management-be before showing the "unavailable" banner, in milliseconds.',
+      format: 'nat',
+      default: 12000,
+      env: 'MANAGEMENT_API_TIMEOUT_MS'
+    },
+    clientId: {
+      doc: 'Who this service is to epr-register-enrol-management-be: the x-cdp-client-id it sends, which management-be knows as Auth__AdminUiClientId.',
+      format: String,
+      default: serviceId,
+      env: 'MANAGEMENT_API_CLIENT_ID'
+    },
+    sharedSecret: {
+      doc: 'HMAC-SHA256 secret this service signs its calls to epr-register-enrol-management-be with. management-be verifies it as AUTH_SHARED_SECRET__ADMIN_UI. Every deployed environment refuses to start without it. Only local may leave it empty, which sends calls unsigned: only management-be running in Development accepts them.',
+      format: String,
+      default: '',
+      sensitive: true,
+      env: 'MANAGEMENT_API_SHARED_SECRET'
     }
   },
   httpProxy: {
@@ -246,6 +278,12 @@ export const config = convict({
         default: isProduction,
         env: 'SESSION_COOKIE_SECURE'
       }
+    },
+    idleTimeoutMs: {
+      doc: 'RA-857: how long a signed-in session may go without a request before it ends and the user is sent to sign in again. Applies alongside the four-hour session.cookie.ttl; whichever comes first ends the session.',
+      format: Number,
+      default: twentyMinutesMs,
+      env: 'SESSION_IDLE_TIMEOUT'
     }
   },
   redis: {
@@ -311,7 +349,7 @@ export const config = convict({
     name: {
       doc: 'Name of cookie that stores the user consent preference',
       format: String,
-      default: `${encodeURIComponent('epr-register-enrol-admin')}_policy`
+      default: `${encodeURIComponent(serviceId)}_policy`
     },
     policy: {
       clearInvalid: {
@@ -339,7 +377,7 @@ export const config = convict({
       ttl: {
         doc: 'Cookie time-to-live in milliseconds (1 year)',
         format: 'nat',
-        default: 1000 * 60 * 60 * 24 * 365
+        default: oneYearMs
       }
     }
   },

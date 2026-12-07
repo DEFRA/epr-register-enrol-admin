@@ -462,6 +462,9 @@ export function linkResolver(context) {
  *   that kind, whose records' ids this spec's lookup takes
  * @property {string} [absent] what the panel says instead, when where the
  *   record is named is not known
+ * @property {string} [except] a path whose values the panel lists in
+ *   another row, so this one leaves them out (a conflict's kept
+ *   application, RA-823)
  */
 
 // A value held that its lookup cannot take, such as an id that is not one:
@@ -506,11 +509,13 @@ async function lookupsOf(spec, document, id, resolve) {
   if (!spec.lookup) {
     return [spec.fixed].filter(Boolean)
   }
+  const listedElsewhere = new Set(
+    spec.except ? valuesAt(document, spec.except).map(idOf) : []
+  )
   const values = spec.path
-    ? valuesAt(document, spec.path).map((value) => ({
-        field: spec.path,
-        value
-      }))
+    ? valuesAt(document, spec.path)
+        .filter((value) => !listedElsewhere.has(idOf(value)))
+        .map((value) => ({ field: spec.path, value }))
     : [{ field: 'id', value: id }]
   return values.map((held) => lookupFor(spec, held, id)).filter(Boolean)
 }

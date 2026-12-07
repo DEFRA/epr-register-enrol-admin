@@ -209,7 +209,8 @@ export const OPERATOR_JOURNEY_LINKS = {
   ],
   // RA-823 AC05: the registration and applications a migration conflict
   // names, by their entity ids, the application whose values were kept
-  // (its winner) apart from the rest, so it is marked as kept. Each
+  // (its winner) apart from the rest, so it is marked as kept: listed once,
+  // as kept, should applicationIds name it too. Each
   // application's Legacy Record page, which has the same id, is beside it.
   // An id no record has is "Not found": a conflict can name an application
   // the migration never got as far as writing.
@@ -229,11 +230,13 @@ export const OPERATOR_JOURNEY_LINKS = {
     {
       key: APPLICATIONS_CONCERNED,
       path: 'applicationIds[]',
+      except: 'winnerApplicationId',
       lookup: application
     },
     {
       key: `${APPLICATIONS_CONCERNED} (Legacy)`,
       path: 'applicationIds[]',
+      except: 'winnerApplicationId',
       lookup: legacyApplication,
       panelOnly: true
     }

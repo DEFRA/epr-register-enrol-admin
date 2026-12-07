@@ -269,6 +269,30 @@ describe('Viewing a migration conflict', () => {
       expect($('[data-testid="unavailable"]')).toHaveLength(0)
     })
 
+    test('a kept application that applicationIds names too is listed once, as kept', async () => {
+      serve(
+        storedMigrationConflict({
+          applicationIds: [{ $oid: KEPT }, { $oid: NOT_KEPT }]
+        })
+      )
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($).slice(1)).toEqual([
+        ['Kept application', 'AP27EA500500ABPL'],
+        ['Kept application (Legacy)', 'AP27EA500500ABPL'],
+        ['Applications concerned', 'AP27EA500500ACPL'],
+        ['Applications concerned (Legacy)', 'AP27EA500500ACPL']
+      ])
+      // The document still links every id it holds.
+      expect(
+        linksIn($, '[data-testid="document"]').filter(
+          ([, href]) =>
+            href === `/operator-journey/accreditation-applications/${KEPT}`
+        )
+      ).toHaveLength(2)
+    })
+
     test('a conflict that names no registration or kept application says None for them, and asks for neither', async () => {
       serve(
         storedMigrationConflict({

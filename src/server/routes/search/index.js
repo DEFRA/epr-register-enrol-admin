@@ -67,7 +67,7 @@ async function offeredValues(recordType, logger) {
  * A search of the Operator journey record type RA-824 renamed, as the search
  * of the type it became: of Accreditation applications, the only ones it
  * held, so a shared link shows exactly what it showed, with every other
- * parameter kept (Tom's decision 1).
+ * parameter kept (agreed for RA-824 with the rename).
  *
  * @param {URL} url
  */

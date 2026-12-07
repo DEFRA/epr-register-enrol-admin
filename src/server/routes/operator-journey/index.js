@@ -347,7 +347,7 @@ export const operatorJourney = {
             failAction(request, h, error) {
               const { recordType, recordId } = request.params
               // The record type RA-824 renamed: the same record, at its
-              // type's own address (Tom's decision 1).
+              // type's own address (agreed for RA-824 with the rename).
               if (recordType === FORMER_APPLICATIONS_TYPE) {
                 return h
                   .redirect(

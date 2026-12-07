@@ -1462,7 +1462,7 @@ describe('Viewing an Operator journey record', () => {
       }
     )
 
-    test("an application type the page doesn't know is shown as stored and logged at Error, as an unknown status is (Tom's decision, RA-753)", async () => {
+    test("an application type the page doesn't know is shown as stored and logged at Error, as an unknown status is (RA-753)", async () => {
       serveApplication({ applicationType: 'Reprocessing' })
 
       const { response, $ } = await get(APPLICATION_PAGE)
@@ -1514,7 +1514,7 @@ describe('Viewing an Operator journey record', () => {
         `/operator-journey/applications/${ENTITY}?version=2`
       ]
     ])(
-      "a link made before the rename, %s, goes to the same record's page, %s (Tom's decision 1)",
+      "a link made before the rename, %s, goes to the same record's page, %s (RA-824)",
       async (oldUrl, newUrl) => {
         const { response } = await get(oldUrl)
 

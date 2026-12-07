@@ -1387,7 +1387,7 @@ describe('Searching Operator journey records', () => {
         '&applicationType=Accreditation&applicationType=TonnageChange'
       ]
     ])(
-      'a year with %s ticked is an error, never a search that silently leaves applications out (AC03, Tom’s decision 2)',
+      'a year with %s ticked is an error, never a search that silently leaves applications out (AC03)',
       async (_case, types) => {
         const { response, $ } = await get(
           `/search?type=applications${types}&year=2027`
@@ -1500,7 +1500,7 @@ describe('Searching Operator journey records', () => {
       ])
     })
 
-    test("an application type the page doesn't know is shown as stored and logged at Error, as an unknown status is (Tom's decision, RA-753)", async () => {
+    test("an application type the page doesn't know is shown as stored and logged at Error, as an unknown status is (RA-753)", async () => {
       useFakeOperatorJourney(APPLICATIONS, () =>
         resultsPage([items.applications({ applicationType: 'Reprocessing' })])
       )
@@ -1522,7 +1522,7 @@ describe('Searching Operator journey records', () => {
       ])
     })
 
-    test("a status the page doesn't know is shown as stored, in grey, and logged at Error (Tom's decision)", async () => {
+    test("a status the page doesn't know is shown as stored, in grey, and logged at Error (RA-753)", async () => {
       useFakeOperatorJourney(APPLICATIONS, () =>
         resultsPage([items.applications({ status: 'Lapsed' })])
       )
@@ -1548,7 +1548,7 @@ describe('Searching Operator journey records', () => {
       ])
     })
 
-    test("a link made before the rename shows exactly what it showed: the Accreditation applications, every other parameter kept (Tom's decision 1)", async () => {
+    test('a link made before the rename shows exactly what it showed: the Accreditation applications, every other parameter kept (RA-824)', async () => {
       const { response } = await get(
         '/search?type=accreditation-applications&q=harbour&status=Submitted&year=2027&page=2'
       )

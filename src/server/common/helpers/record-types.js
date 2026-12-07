@@ -128,8 +128,8 @@ const applicationTypeFilter = {
 // decision 2). The backend refuses the same search.
 const accreditationYearFilter = {
   ...yearFilter('Accreditation year'),
-  appliesTo: ({ applicationType }) =>
-    applicationType.length === 1 && applicationType[0] === 'Accreditation',
+  appliesTo: ({ applicationType: types }) =>
+    types.length === 1 && types[0] === 'Accreditation',
   notApplicable:
     'Select only Accreditation as the application type, or remove the accreditation year'
 }

@@ -169,13 +169,13 @@ export const formFromRawQuery = (query, recordType) => ({
  * @param {{ page?: number } & Record<string, unknown>} criteria
  */
 export function searchHref(recordType, { page, ...criteria }) {
-  const misapplied = misappliedFilters(recordType, criteria).map(
-    ({ name }) => name
+  const misapplied = new Set(
+    misappliedFilters(recordType, criteria).map(({ name }) => name)
   )
   const params = searchParams(
     recordType,
     Object.fromEntries(
-      Object.entries(criteria).filter(([name]) => !misapplied.includes(name))
+      Object.entries(criteria).filter(([name]) => !misapplied.has(name))
     )
   )
   return pageHref(

@@ -15,6 +15,11 @@ export const MIGRATION_CONFLICTS_TYPE = 'migration-conflicts'
 
 const PATH = `/admin/operator-journey/${MIGRATION_CONFLICTS_TYPE}`
 
+// What the kind is called: the column, the filter and the conflict page's
+// first core detail.
+const CONFLICT_KIND = 'Conflict kind'
+const SEARCH_TITLE = 'Search migration conflicts'
+
 /**
  * Each kind of conflict the Operator journey migration records
  * (MigrationConflictKind in epr-register-enrol-backend's
@@ -82,8 +87,8 @@ export const MIGRATION_CONFLICTS = {
   text: 'Migration conflicts',
   inUrl: true,
   // The conflict page's first core detail, and its heading.
-  reference: { heading: 'Conflict kind' },
-  title: 'Search migration conflicts',
+  reference: { heading: CONFLICT_KIND },
+  title: SEARCH_TITLE,
   noun: { one: 'migration conflict', many: 'migration conflicts' },
   counted: { one: 'conflict', many: 'conflicts' },
   path: PATH,
@@ -91,7 +96,7 @@ export const MIGRATION_CONFLICTS = {
   unavailable: 'Migration conflicts are unavailable right now.',
   noResults: 'No records found',
   orderHint: 'Most recently recorded first',
-  searchLabel: 'Search migration conflicts',
+  searchLabel: SEARCH_TITLE,
   // The backend matches each field exactly, whole value and case.
   searchHint:
     'The exact conflict ID, ReEx registration ID, registration ID, application ID or ORS ID',
@@ -103,11 +108,9 @@ export const MIGRATION_CONFLICTS = {
     'applicationId',
     'orsId'
   ),
-  filters: [
-    { name: 'kind', heading: 'Conflict kind', options: CONFLICT_KINDS }
-  ],
+  filters: [{ name: 'kind', heading: CONFLICT_KIND, options: CONFLICT_KINDS }],
   columns: [
-    'Conflict kind',
+    CONFLICT_KIND,
     'ReEx registration ID',
     'ORS ID',
     'Site number',

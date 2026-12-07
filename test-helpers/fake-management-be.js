@@ -376,3 +376,32 @@ export function useFakeWorkItem({
   )
   return requests
 }
+
+/**
+ * Serve the case management lookups a record page makes for its Linked
+ * records (RA-755) with nothing found, unless a test serves them itself:
+ * the work item search finds none, and management-be has no work item with
+ * the id asked for. Handlers a test adds later take precedence.
+ *
+ * @param {object} [respond]
+ * @param {(request: Request) => Response} [respond.workItems]
+ * @param {(request: Request) => Response} [respond.workItem]
+ */
+export function useLinkedWorkItems({
+  workItems = () => workItemsPage([]),
+  workItem: workItemResponder = () => problem(404, 'work-item-not-found')
+} = {}) {
+  const requests = { workItems: [], workItem: [] }
+  const recorded = recorder(requests)
+  mswServer.use(
+    http.get(
+      `${MANAGEMENT_BE_URL}/work-items`,
+      recorded('workItems', workItems)
+    ),
+    http.get(
+      `${MANAGEMENT_BE_URL}/work-items/:id`,
+      recorded('workItem', workItemResponder)
+    )
+  )
+  return requests
+}

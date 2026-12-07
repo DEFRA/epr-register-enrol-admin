@@ -1,0 +1,63 @@
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+
+{#
+  The Linked records panel (RA-755): each kind of record this one links to,
+  directly, with a link to each record found, each id no record has as plain
+  text marked "Not found" (AC05), and "Unavailable" when it couldn't be
+  looked up (the page's banner says so too).
+
+  @param {{ key: string, links: { text: string, href: string }[], notFound: string[], unavailable: boolean, absent?: string }[]} rows
+#}
+{% macro linkedRecordsPanel(rows) %}
+  <section class="app-panel app-panel--details" data-testid="linked-records" aria-labelledby="linked-records-heading">
+    <h2 class="govuk-heading-m" id="linked-records-heading">Linked records</h2>
+    <dl class="app-details app-details--stacked">
+      {% for row in rows %}
+        <div class="app-details__item" data-testid="linked-records-row">
+          <dt class="govuk-heading-s govuk-!-margin-bottom-1">{{ row.key }}</dt>
+          <dd class="govuk-body govuk-!-margin-bottom-0 govuk-!-margin-left-0">
+            {%- if row.links.length or row.notFound.length -%}
+              <ul class="govuk-list govuk-!-margin-bottom-0">
+                {%- for link in row.links -%}
+                  <li><a class="govuk-link app-details__reference" href="{{ link.href }}">{{ link.text }}</a></li>
+                {%- endfor -%}
+                {%- for id in row.notFound -%}
+                  <li><span class="app-details__reference">{{ id }}</span> {{ govukTag({ text: "Not found", classes: "govuk-tag--grey" }) }}</li>
+                {%- endfor -%}
+              </ul>
+            {%- endif -%}
+            {%- if row.unavailable -%}
+              <span class="govuk-hint govuk-!-margin-bottom-0">Unavailable</span>
+            {%- elif not row.links.length and not row.notFound.length -%}
+              <span class="govuk-hint govuk-!-margin-bottom-0">{{ row.absent or "None" }}</span>
+            {%- endif -%}
+          </dd>
+        </div>
+      {% endfor %}
+    </dl>
+  </section>
+{% endmacro %}
+
+{#
+  One line of a document as stored (RA-750, RA-752, RA-754), its value linked
+  to the record it names (RA-755 AC04) or marked "Not found" when no record
+  has it (AC05). Written without whitespace around it: it sits in a <pre>.
+
+  @param {{ indent: string, key?: string, text: string, type: string, enumName?: string, href?: string, notFound?: true, comma: boolean }} line
+#}
+{% macro documentLine(line) -%}
+  {{ line.indent }}{% if line.key is defined %}<span class="app-document__key">{{ line.key | dump }}</span>: {% endif -%}
+  <span class="app-document__{{ line.type }}">
+    {%- if line.href and line.type == "string" -%}
+      "<a class="govuk-link" href="{{ line.href }}">{{ line.text.slice(1, -1) }}</a>"
+    {%- elif line.href -%}
+      <a class="govuk-link" href="{{ line.href }}">{{ line.text }}</a>
+    {%- else -%}
+      {{ line.text }}
+    {%- endif -%}
+  </span>
+  {%- if line.enumName %} <span class="app-document__enum">{{ line.enumName }}</span>{% endif -%}
+  {%- if line.notFound %} <strong class="app-document__not-found">Not found</strong>{% endif -%}
+  {%- if line.comma %},{% endif -%}
+  {{ "\n" }}
+{%- endmacro %}

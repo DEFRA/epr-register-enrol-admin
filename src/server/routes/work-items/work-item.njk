@@ -3,6 +3,7 @@
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "partials/copy/macros.njk" import copyButton, copyIcon %}
+{% from "partials/linked-records/macros.njk" import linkedRecordsPanel, documentLine %}
 
 {% block content %}
   {% if unavailable.length %}
@@ -58,16 +59,7 @@
             </p>
             <pre class="app-document" data-testid="document" tabindex="0"><code>
               {%- for line in lines -%}
-                {{ line.indent }}{% if line.key is defined %}<span class="app-document__key">{{ line.key | dump }}</span>: {% endif -%}
-                <span class="app-document__{{ line.type }}">
-                  {%- if line.href -%}
-                    "<a class="govuk-link" href="{{ line.href }}">{{ line.text.slice(1, -1) }}</a>"
-                  {%- else -%}
-                    {{ line.text }}
-                  {%- endif -%}
-                </span>
-                {%- if line.comma %},{% endif -%}
-                {{ "\n" }}
+                {{ documentLine(line) }}
               {%- endfor -%}
             </code></pre>
           </div>
@@ -107,6 +99,7 @@
             {% endfor %}
           </dl>
         </section>
+        {{ linkedRecordsPanel(linked) }}
       </div>
     </div>
   {% endif %}

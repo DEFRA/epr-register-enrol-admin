@@ -274,6 +274,21 @@ function itemSchema({ statuses, reference }) {
 const fieldOf = (item, field) =>
   field.split('.').reduce((value, key) => value[key], item)
 
+/**
+ * An Operator journey search row as a link to its record's page: its
+ * reference, or its ID when it has none yet (as the backend's contract
+ * says). The results table and the Linked records panel (RA-755) show it
+ * the same way.
+ *
+ * @param {RecordType} type an Operator journey type
+ * @param {{ id: string }} item a row of its search
+ * @returns {{ text: string, href: string }}
+ */
+export const recordLink = (type, item) => ({
+  text: String(held(fieldOf(item, type.reference.field)) ?? item.id),
+  href: operatorJourneyRecordHref(type, item.id)
+})
+
 // An Operator journey type, from what makes it different. One results row
 // (AC09, AC10) is its reference, or its ID when it has none yet (as the
 // backend's contract says), linking to its record page, its status, its
@@ -317,11 +332,7 @@ function operatorJourneyType({
   type.row = (item, logger) => {
     const updated = ukDateTime(item.updatedAt)
     return [
-      {
-        text: String(held(fieldOf(item, reference.field)) ?? item.id),
-        href: operatorJourneyRecordHref(type, item.id),
-        classes: 'app-results__ref-cell'
-      },
+      { ...recordLink(type, item), classes: 'app-results__ref-cell' },
       // Every type with statuses has a Status column, so a cell for each row.
       ...(statuses ? [statusCell(type, item, logger)] : []),
       {

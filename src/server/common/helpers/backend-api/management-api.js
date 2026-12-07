@@ -179,12 +179,17 @@ const SORT = [
  * @param {number} criteria.limit page size
  * @param {{ id: string, name: string }} user the signed-in user
  * @param {import('pino').Logger} logger the request's logger, for failures
+ * @param {{ name: string, value: string }} [linkedBy] one of management-be's
+ *   exact-match filters for the work items naming a record (RA-755:
+ *   accreditationNumber, registrationNumber, operatorOrganisationId), which
+ *   the work items page doesn't offer
  * @returns {Promise<{ ok: true, page: { page: number, pageSize: number, totalCount: number, items: object[] } } | { ok: false }>}
  */
 export async function searchWorkItems(
   { page, limit, ...criteria },
   user,
-  logger
+  logger,
+  linkedBy
 ) {
   const path = '/work-items'
   const asUser = signedInUser(user, path, logger)
@@ -192,6 +197,9 @@ export async function searchWorkItems(
     return { ok: false }
   }
   const params = workItemCriteriaParams(criteria)
+  if (linkedBy) {
+    params.append(linkedBy.name, linkedBy.value)
+  }
   params.append('page', String(page))
   params.append('pageSize', String(limit))
   SORT.forEach(([name, value]) => params.append(name, value))

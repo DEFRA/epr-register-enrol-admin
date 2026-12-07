@@ -20,8 +20,13 @@ import {
   legacyStatus,
   problem,
   useFakeWorkItem,
-  workItemResponse
+  workItemResponse,
+  useLinkedWorkItems
 } from '#/test-helpers/fake-management-be.js'
+import {
+  storedApplication,
+  useLinkedRecords
+} from '#/test-helpers/fake-backend.js'
 
 vi.mock('@defra/cdp-auditing', () => ({ audit: vi.fn() }))
 
@@ -91,6 +96,9 @@ describe('Viewing a case management work item', () => {
   beforeEach(() => {
     logs.length = 0
     vi.mocked(audit).mockClear()
+    // Nothing linked unless a test says otherwise (RA-755).
+    useLinkedRecords()
+    useLinkedWorkItems()
   })
 
   const get = async (url, headers = {}) => {
@@ -546,7 +554,7 @@ describe('Viewing a case management work item', () => {
 
       expect(response.statusCode).toBe(200)
       expect(bannerText($)).toBe(
-        'Important Legacy accreditation applications are unavailable right now, so the operator application is not linked to its Record page. Try again later.'
+        'Important Legacy accreditation applications are unavailable right now, so the operator application is not linked to its Record page. Some linked records are unavailable right now, so they are not shown. Try again later.'
       )
       expect(coreDetails($)[2]).toEqual([
         'Operator application',
@@ -883,6 +891,9 @@ describe('Viewing a case management work item', () => {
             )
           )
       })
+      useLinkedRecords({
+        legacy: () => HttpResponse.json(storedApplication())
+      })
 
       const { $ } = await get(PAGE)
 
@@ -894,7 +905,7 @@ describe('Viewing a case management work item', () => {
         [WORK_ITEM_ID, PAGE],
         [
           '6716a3c09e4b2d1f8a5c7e30',
-          '/accreditation-applications/6716a3c09e4b2d1f8a5c7e30'
+          '/accreditation-applications/AP27EA500500ABPL'
         ]
       ])
       // Still the JSON management-be sent.

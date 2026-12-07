@@ -333,3 +333,85 @@ export function storedOrganisation(overrides = {}) {
     ...overrides
   }
 }
+
+/**
+ * The exact-match filters each Operator journey search takes for the
+ * records that link to another (RA-755), as epr-register-enrol-backend
+ * declares them per type: any other filter is `400 unknown_parameter`. An
+ * ObjectId or GUID filter matches whatever its case; `reExOrganisationId`
+ * matches exactly, case and all. A fake search matches a row by the value it
+ * holds under `links[name]`.
+ */
+export const OPERATOR_JOURNEY_LINK_FILTERS = {
+  accreditations: ['registrationId', 'applicationId', 'overseasSiteId'],
+  'accreditation-applications': [
+    'registrationId',
+    'reExOrganisationId',
+    'caseManagementWorkItemId'
+  ],
+  registrations: ['organisationId'],
+  'overseas-sites': [
+    'registrationId',
+    'proposedByApplicationId',
+    'interimSiteProposedByApplicationId'
+  ],
+  organisations: ['reExOrganisationId']
+}
+
+/** The link filters matched exactly, case and all. */
+export const CASE_SENSITIVE_LINK_FILTERS = new Set(['reExOrganisationId'])
+
+/**
+ * A fake of GET /admin/accreditation-applications/{reference} holding these
+ * Legacy applications: each is found by its `_id` or its application
+ * reference, and any other reference is the backend's 404.
+ *
+ * @param {...object} applications as storedApplication returns them
+ */
+export const legacyHolding =
+  (...applications) =>
+  (request) => {
+    const reference = decodeURIComponent(
+      new URL(request.url).pathname.split('/').at(-1)
+    )
+    const application = applications.find(
+      ({ _id, applicationReference }) =>
+        _id.$oid === reference || applicationReference === reference
+    )
+    return application
+      ? HttpResponse.json(application)
+      : HttpResponse.json({ code: 'application_not_found' }, { status: 404 })
+  }
+
+/**
+ * Serve the lookups a record page makes for its Linked records (RA-755)
+ * with nothing found, unless a test serves them itself: every Operator
+ * journey search finds no records, and the backend has no Legacy
+ * application with the reference asked for. Handlers a test adds later
+ * take precedence. Each request is recorded under its name.
+ *
+ * @param {object} [respond]
+ * @param {(request: Request) => Response} [respond.operatorJourney]
+ * @param {(request: Request) => Response} [respond.legacy]
+ */
+export function useLinkedRecords({
+  operatorJourney = () => resultsPage([]),
+  legacy = () =>
+    HttpResponse.json({ code: 'application_not_found' }, { status: 404 })
+} = {}) {
+  const requests = { operatorJourney: [], legacy: [] }
+  mswServer.use(
+    http.get(`${BACKEND_URL}/admin/operator-journey/:type`, ({ request }) => {
+      requests.operatorJourney.push(request)
+      return operatorJourney(request)
+    }),
+    http.get(
+      `${BACKEND_URL}/admin/accreditation-applications/:reference`,
+      ({ request }) => {
+        requests.legacy.push(request)
+        return legacy(request)
+      }
+    )
+  )
+  return requests
+}

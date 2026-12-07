@@ -4,10 +4,18 @@ import { auditRecordView } from '#/server/common/helpers/audit.js'
 import {
   getOperatorJourneyDocument,
   getOperatorJourneyVersionDocument,
-  getOperatorJourneyVersions,
-  searchRecords
+  getOperatorJourneyVersions
 } from '#/server/common/helpers/backend-api/backend-api.js'
 import { documentLines } from '#/server/common/helpers/document-lines.js'
+import {
+  LINKED_RECORDS_UNAVAILABLE,
+  documentLinks,
+  linkResolver,
+  linkedRecordsPanel,
+  operatorJourneyRecord,
+  panelUnavailable
+} from '#/server/common/helpers/linked-records.js'
+import { OPERATOR_JOURNEY_LINKS } from '#/server/common/helpers/linked-record-pages.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import {
   RECORD_TYPES,
@@ -83,23 +91,28 @@ function unavailablePage(h, { type, recordId }) {
 
 // A registration number or application reference, which only the registration
 // or application holds (AC05): the accreditation has their ids. Asks the
-// search the backend already has for the one record with that id.
-async function lookup({ key, type: typeValue, field, id }, document, logger) {
+// search the backend already has for the one record with that id, as the
+// Linked records panel does (RA-755), so the page asks once for both.
+async function lookup(
+  { key, type: typeValue, field, id },
+  document,
+  resolve,
+  logger
+) {
   const recordId = id(document)
   if (recordId === undefined) {
     return { key, reference: true }
   }
-  const type = types.get(typeValue)
-  const result = await searchRecords(
-    type,
-    { q: recordId, searchFields: ['id'], page: 1, limit: 2 },
-    logger
-  )
+  // An id that cannot be one is a failure the Linked records panel logs, with
+  // its field, as it looks up the same id.
+  const asked = operatorJourneyRecord(typeValue)(recordId)
+  const result = asked ? await resolve(asked) : { ok: false }
   if (!result.ok) {
     return { key, unavailable: true }
   }
-  const [row, ...others] = result.page.items
-  if (!row || others.length > 0 || row.id !== recordId) {
+  const [record] = result.records
+  if (!record) {
+    const type = types.get(typeValue)
     logger.error(
       { record: { type: type.value, id: recordId } },
       `${UPSTREAM} GET ${type.path} did not return the one record asked for by id`
@@ -107,7 +120,7 @@ async function lookup({ key, type: typeValue, field, id }, document, logger) {
     return { key, unavailable: true }
   }
   // Null in the backend's contract when the record holds none yet.
-  return { key, value: held(row[field]), reference: true }
+  return { key, value: held(record.row[field]), reference: true }
 }
 
 // The record's identity: for a versioned type its status, the date that
@@ -132,10 +145,10 @@ const identityDetails = ({ type, recordId, document, versions }, logger) =>
 // The core details (AC05) of the record's current version, in AC05's order:
 // its own reference, its status and the date it changed, its entity ID, then
 // its other details and the numbers only other records hold.
-async function coreDetails(record, logger) {
+async function coreDetails(record, resolve, logger) {
   const { type, page, document } = record
   const others = await Promise.all(
-    page.lookups.map((spec) => lookup(spec, document, logger))
+    page.lookups.map((spec) => lookup(spec, document, resolve, logger))
   )
   return [
     {
@@ -222,27 +235,40 @@ async function readVersioned({ type, page, recordId, wanted }, logger) {
 }
 
 // The page for a record that was read: masked here, before anything reaches
-// the view (AGENTS.md), but for the one exception below.
-async function recordPage({ type, page, recordId, record }, logger) {
+// the view (AGENTS.md), but for the one exception below. The Linked records
+// panel (RA-755 AC01) is the current version's links; the document shown
+// links the ids it names (AC04).
+async function recordPage({ type, page, recordId, record }, context) {
+  const { logger } = context
   const documents = record.documents.map((stored) => maskPersonalData(stored))
   const [document] = documents
+  const shown = documents.at(-1)
   const { versionList, shownVersion } = record
   const versions = versionList && maskPersonalData(versionList.versions)
-  const details = await coreDetails(
-    { type, page, recordId, document, versions },
-    logger
-  )
+  const resolve = linkResolver(context)
+  const links = OPERATOR_JOURNEY_LINKS[type.value]
+  const [details, linked, documentLinked] = await Promise.all([
+    coreDetails({ type, page, recordId, document, versions }, resolve, logger),
+    linkedRecordsPanel(links, { document, id: recordId }, resolve),
+    documentLinks(links, { document: shown, id: recordId }, resolve)
+  ])
   const title = referenceOf(page, document) ?? recordId
   return {
     pageTitle: title,
     heading: title,
     typeCaption: type.noun.one,
     breadcrumbs: [searchCrumb(type), { text: title }],
-    unavailable: details
-      .filter(({ unavailable }) => unavailable)
-      .map(({ key }) => lookupUnavailableText(key)),
+    unavailable: [
+      ...details
+        .filter(({ unavailable }) => unavailable)
+        .map(({ key }) => lookupUnavailableText(key)),
+      ...(panelUnavailable(linked) || documentLinked.unavailable
+        ? [`${LINKED_RECORDS_UNAVAILABLE} Try again later.`]
+        : [])
+    ],
     details,
-    lines: documentLines(documents.at(-1)),
+    linked,
+    lines: documentLines(shown, documentLinked.linkFor),
     ...(versions && {
       caption: versionCaption(shownVersion, versionList.totalVersions),
       documentTab: shownVersion.isCurrent
@@ -296,7 +322,10 @@ async function handler(request, h) {
     audit('unavailable')
     return unavailablePage(h, { type, recordId })
   }
-  const model = await recordPage({ type, page, recordId, record }, logger)
+  const model = await recordPage(
+    { type, page, recordId, record },
+    { user: request.auth.credentials.user, logger }
+  )
   audit('found')
   return noStore(h.view('operator-journey/record', model))
 }

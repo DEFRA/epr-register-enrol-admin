@@ -73,13 +73,62 @@ function shellValue(value) {
   }
 }
 
+/**
+ * The id a stored value holds, as text: a string as it is, an ObjectId's hex,
+ * a GUID stored as a standard UUID in its usual text. Anything else holds
+ * none.
+ *
+ * @param {unknown} value relaxed extended JSON, or plain JSON
+ * @returns {string | undefined}
+ */
+export function idOf(value) {
+  if (typeof value === 'string') {
+    return value
+  }
+  if (value?.$oid !== undefined) {
+    return value.$oid
+  }
+  return value?.$binary?.subType === '04'
+    ? uuid(value.$binary.base64)
+    : undefined
+}
+
+// What follows an array's field in a path, for its items.
+const ARRAY_ITEMS = '[]'
+
+/**
+ * Every value at a field's path in a document: one, or one for each item of
+ * an array on the way (`accreditationOverseasSites[].overseasSiteId`), as
+ * the document lines name their paths.
+ *
+ * @param {unknown} document
+ * @param {string} path
+ * @returns {unknown[]}
+ */
+export function valuesAt(document, path) {
+  return path.split('.').reduce(
+    (values, key) =>
+      values.flatMap((value) => {
+        const isArray = key.endsWith(ARRAY_ITEMS)
+        const inner = value?.[isArray ? key.slice(0, -ARRAY_ITEMS.length) : key]
+        if (inner === undefined) {
+          return []
+        }
+        return isArray ? [inner].flat() : [inner]
+      }),
+    [document]
+  )
+}
+
 // The document as lines, each with its indent, field name, value and, for an
 // enum stored as a number, the enum's name. Empty values are shown as they
 // are. typedValue writes an extended JSON value ({ $date }, …) as one value,
-// or leaves it to be shown as the object it is. links gives a string value a
-// link, by its field's dotted path (payload.operatorApplicationId); a value in
-// an array has no path.
-function linesOf(document, { numberedEnums, typedValue, links = {} }) {
+// or leaves it to be shown as the object it is. link gives a string or typed
+// value its link ({ href }) or marks it as naming no record
+// ({ notFound: true }), by its field's dotted path
+// (payload.operatorApplicationId; an array's items are under `[]`:
+// accreditationOverseasSites[].overseasSiteId) and its value.
+function linesOf(document, { numberedEnums, typedValue, link }) {
   const enumName = (key, value) =>
     Number.isInteger(value) ? numberedEnums[key]?.[value] : undefined
   const lines = []
@@ -96,7 +145,7 @@ function linesOf(document, { numberedEnums, typedValue, links = {} }) {
   // key is the field shown on the line (none for an array's items); enumKey
   // is the field that names a numbered enum, which for an array's items is
   // the array's field. path is the field's dotted path ('' for the document
-  // itself, null in an array).
+  // itself).
   const walk = (value, depth, key, enumKey, path) => {
     if (value === null) {
       return add(depth, key, 'null', 'null')
@@ -109,14 +158,14 @@ function linesOf(document, { numberedEnums, typedValue, links = {} }) {
       walkEntries(
         value.map((item) => [undefined, item]),
         depth + 1,
-        { arrayKey: enumKey, path: null }
+        { arrayKey: enumKey, path: `${path}${ARRAY_ITEMS}` }
       )
       return add(depth, undefined, ']', 'punctuation')
     }
     if (typeof value === 'object') {
       const typed = typedValue(value)
       if (typed) {
-        return add(depth, key, typed, 'typed')
+        return add(depth, key, typed, 'typed', link(path, value))
       }
       const entries = Object.entries(value)
       if (entries.length === 0) {
@@ -127,8 +176,7 @@ function linesOf(document, { numberedEnums, typedValue, links = {} }) {
       return add(depth, undefined, '}', 'punctuation')
     }
     if (typeof value === 'string') {
-      const href = path === null ? undefined : links[path]
-      return add(depth, key, JSON.stringify(value), 'string', { href })
+      return add(depth, key, JSON.stringify(value), 'string', link(path, value))
     }
     return add(depth, key, String(value), typeof value, {
       enumName: enumName(enumKey, value)
@@ -136,8 +184,8 @@ function linesOf(document, { numberedEnums, typedValue, links = {} }) {
   }
 
   const childPath = (path, key) => {
-    if (path === null) {
-      return null
+    if (key === undefined) {
+      return path
     }
     return path ? `${path}.${key}` : key
   }
@@ -154,15 +202,29 @@ function linesOf(document, { numberedEnums, typedValue, links = {} }) {
   return lines
 }
 
+// No value links anywhere.
+const noLinks = () => undefined
+
 /**
- * A Legacy application, as relaxed extended JSON, as the Mongo shell would
+ * @typedef {(path: string, value: unknown) => ({ href: string } | { notFound: true } | undefined)} LinkFor
+ *   a value's link, or its mark as naming no record (RA-755 AC04, AC05), by
+ *   its field's dotted path and its value as stored
+ */
+
+/**
+ * A stored document, as relaxed extended JSON, as the Mongo shell would
  * print it, with each enum Legacy stores as a number named.
  *
  * @param {object} document relaxed extended JSON
- * @returns {{ indent: string, key?: string, text: string, type: string, enumName?: string, comma: boolean }[]}
+ * @param {LinkFor} [link] where the ids in it link to
+ * @returns {{ indent: string, key?: string, text: string, type: string, enumName?: string, href?: string, notFound?: true, comma: boolean }[]}
  */
-export const documentLines = (document) =>
-  linesOf(document, { numberedEnums: NUMBERED_ENUMS, typedValue: shellValue })
+export const documentLines = (document, link = noLinks) =>
+  linesOf(document, {
+    numberedEnums: NUMBERED_ENUMS,
+    typedValue: shellValue,
+    link
+  })
 
 /**
  * JSON as it was sent: RA-752 AC08's "formatted JSON". A work item stores
@@ -170,9 +232,8 @@ export const documentLines = (document) =>
  * shown as the object management-be sent.
  *
  * @param {object} value plain JSON
- * @param {Record<string, string>} [links] where a string value links to, by
- *   its field's dotted path (id, payload.operatorApplicationId)
- * @returns {{ indent: string, key?: string, text: string, type: string, href?: string, comma: boolean }[]}
+ * @param {LinkFor} [link] where the ids in it link to
+ * @returns {{ indent: string, key?: string, text: string, type: string, href?: string, notFound?: true, comma: boolean }[]}
  */
-export const jsonLines = (value, links = {}) =>
-  linesOf(value, { numberedEnums: {}, typedValue: () => undefined, links })
+export const jsonLines = (value, link = noLinks) =>
+  linesOf(value, { numberedEnums: {}, typedValue: () => undefined, link })

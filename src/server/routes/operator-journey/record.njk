@@ -3,6 +3,7 @@
 {% from "partials/unavailable/macros.njk" import unavailableBanner %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "partials/copy/macros.njk" import copyButton, copyIcon %}
+{% from "partials/linked-records/macros.njk" import linkedRecordsPanel, documentLine %}
 
 {# The Operator journey Record page (RA-754): one record's current version, #}
 {# and for a versioned type every version beside it. Laid out as the work #}
@@ -34,11 +35,7 @@
       <p class="govuk-body-s">The document as stored. Personal data, such as names, email addresses, phone numbers and addresses, is masked.</p>
       <pre class="app-document" data-testid="document" tabindex="0"><code>
         {%- for line in lines -%}
-          {{ line.indent }}{% if line.key is defined %}<span class="app-document__key">{{ line.key | dump }}</span>: {% endif -%}
-          <span class="app-document__{{ line.type }}">{{ line.text }}</span>
-          {%- if line.enumName %} <span class="app-document__enum">{{ line.enumName }}</span>{% endif -%}
-          {%- if line.comma %},{% endif -%}
-          {{ "\n" }}
+          {{ documentLine(line) }}
         {%- endfor -%}
       </code></pre>
     {% endset %}
@@ -132,6 +129,7 @@
             {% endfor %}
           </dl>
         </section>
+        {{ linkedRecordsPanel(linked) }}
       </div>
     </div>
   {% endif %}

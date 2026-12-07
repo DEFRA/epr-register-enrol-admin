@@ -46,6 +46,7 @@ const REGISTRATION = '6650f1c2a1b2c3d4e5f60802'
 const APPLICATION = '6716a3c09e4b2d1f8a5c7e30'
 const SITE = '6650f1c2a1b2c3d4e5f60b01'
 const MISSING_SITE = '6650f1c2a1b2c3d4e5f60b02'
+const MISSING_APPLICATION = '6716a3c09e4b2d1f8a5c7e3f'
 const INTERIM_HOST_SITE = '6650f1c2a1b2c3d4e5f60b05'
 const ORGANISATION = '6650f1c2a1b2c3d4e5f60718'
 const REEX_ORGANISATION = 'a7d1c2e3-0000-4000-8000-000000000718'
@@ -1621,13 +1622,17 @@ describe('Linked records (RA-755)', () => {
       ])
     })
 
-    test('reads an add overseas site work item’s numbers where its type keeps them', async () => {
+    test('lists an overseas site change’s operator application by the id its payload names, not by its own id, and reads its numbers where its type keeps them', async () => {
+      // As the backend stores it: the change's work item id is on the change
+      // request, so no application holds it, and the application holds its
+      // re-accreditation's work item id.
       useFakeWorkItem({
         workItem: () =>
           HttpResponse.json(
             workItemResponse(
-              { typeId: 'add-overseas-site' },
+              { id: OTHER_WORK_ITEM, typeId: 'add-overseas-site' },
               {
+                accreditationApplicationId: APPLICATION,
                 accreditationReference: ACCREDITATION_NUMBER,
                 registrationReference: REGISTRATION_NUMBER,
                 operatorOrganisationId: undefined
@@ -1635,16 +1640,79 @@ describe('Linked records (RA-755)', () => {
             )
           )
       })
-      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const backend = useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(),
+        legacy: () => HttpResponse.json(storedApplication())
+      })
 
-      const { $ } = await get(PAGE)
+      const { $ } = await get(`/work-items/${OTHER_WORK_ITEM}`)
 
       expect(panel($)).toEqual([
         ['Operator application', APPLICATION_REFERENCE],
-        ['Legacy application', 'None'],
+        ['Legacy application', APPLICATION_REFERENCE],
         ['Accreditation', ACCREDITATION_NUMBER],
         ['Registration', REGISTRATION_NUMBER],
         ['Organisation', 'None']
+      ])
+      expect(panelLinks($)).toEqual(
+        expect.arrayContaining([
+          [
+            APPLICATION_REFERENCE,
+            ojHref('accreditation-applications', APPLICATION)
+          ],
+          [
+            APPLICATION_REFERENCE,
+            `/accreditation-applications/${APPLICATION_REFERENCE}`
+          ]
+        ])
+      )
+      expect(
+        backend.operatorJourney.some((request) =>
+          new URL(request.url).searchParams.has('caseManagementWorkItemId')
+        )
+      ).toBe(false)
+    })
+
+    test('marks an overseas site change’s application "Not found" when no record has the id its payload names (AC05)', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              { id: OTHER_WORK_ITEM, typeId: 'add-overseas-site' },
+              { accreditationApplicationId: MISSING_APPLICATION }
+            )
+          )
+      })
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+
+      const { $ } = await get(`/work-items/${OTHER_WORK_ITEM}`)
+
+      expect(panel($).slice(0, 2)).toEqual([
+        ['Operator application', `${MISSING_APPLICATION} Not found`],
+        ['Legacy application', `${MISSING_APPLICATION} Not found`]
+      ])
+      expect(documentText($)).toContain(
+        `"accreditationApplicationId": "${MISSING_APPLICATION}" Not found`
+      )
+    })
+
+    test('says None for an overseas site change’s application when its payload names none', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              { id: OTHER_WORK_ITEM, typeId: 'add-overseas-site' },
+              { accreditationApplicationId: undefined }
+            )
+          )
+      })
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+
+      const { $ } = await get(`/work-items/${OTHER_WORK_ITEM}`)
+
+      expect(panel($).slice(0, 2)).toEqual([
+        ['Operator application', 'None'],
+        ['Legacy application', 'None']
       ])
     })
 

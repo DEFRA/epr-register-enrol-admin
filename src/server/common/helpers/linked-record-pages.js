@@ -232,26 +232,52 @@ export const LEGACY_APPLICATION_LINKS = [
   )
 ]
 
+// A work item's operator application (AC02), on its Operator journey page
+// and its Legacy Record page.
+function workItemApplications(references, legacy) {
+  // A type whose payload names its application (an overseas site change's
+  // `accreditationApplicationId`): that id is the Legacy application's `_id`
+  // and the Operator journey application's id alike. The backend keeps such
+  // a work item's id on its change request, not on the application, so the
+  // application is found by the id the payload names, never by
+  // `caseManagementWorkItemId`.
+  const path = references?.application && `payload.${references.application}`
+  if (path) {
+    return [
+      { key: OPERATOR_APPLICATION, path, lookup: application, panelOnly: true },
+      { key: LEGACY_APPLICATION, path, lookup: legacyApplication }
+    ]
+  }
+  // Otherwise the Operator journey application holding the work item's id,
+  // and the Legacy one RA-751 finds for a re-accreditation.
+  return [
+    {
+      key: OPERATOR_APPLICATION,
+      lookup: applicationsForWorkItem,
+      panelOnly: true
+    },
+    { key: LEGACY_APPLICATION, fixed: legacy },
+    // In the document only, should the payload name one: the panel finds
+    // the application by the work item's id.
+    inDocument('payload.accreditationApplicationId', legacyApplication)
+  ]
+}
+
 /**
  * What a case management work item links to (AC02): its operator
- * application (the Operator journey one holding its id, and for a
- * re-accreditation the Legacy one RA-751 finds), and the accreditation,
- * registration and organisation its payload names.
+ * application, and the accreditation, registration and organisation its
+ * payload names.
  *
- * @param {{ accreditation: string, registration: string } | undefined} references
+ * @param {{ accreditation: string, registration: string, application?: string } | undefined} references
  *   where its type's payload holds its accreditation and registration
- *   numbers; none for a type the Admin UI doesn't know
+ *   numbers, and its application's id when it names one; none for a type the
+ *   Admin UI doesn't know
  * @param {Lookup | undefined} legacy its Legacy application, when RA-751's
  *   lookup found one
  * @returns {LinkSpec[]}
  */
 export const workItemLinks = (references, legacy) => [
-  {
-    key: OPERATOR_APPLICATION,
-    lookup: applicationsForWorkItem,
-    panelOnly: true
-  },
-  { key: LEGACY_APPLICATION, fixed: legacy },
+  ...workItemApplications(references, legacy),
   // In the document only: the id the operator backend sent, which is its
   // Legacy application's `_id`.
   {
@@ -260,11 +286,9 @@ export const workItemLinks = (references, legacy) => [
     lookup: legacyApplication,
     documentOnly: true
   },
-  // In the document only, as the panel lists the same records: an overseas
-  // site change's application id (its Legacy application's `_id`), the
+  // In the document only, as the panel lists the same records: the
   // application by its reference, and last year's accreditation by its
   // number.
-  inDocument('payload.accreditationApplicationId', legacyApplication),
   inDocument(
     'payload.applicationReference',
     operatorJourneyRecordByNumber(APPLICATIONS, 'applicationReference')
@@ -278,18 +302,12 @@ export const workItemLinks = (references, legacy) => [
         {
           key: ACCREDITATION,
           path: `payload.${references.accreditation}`,
-          lookup: operatorJourneyRecordByNumber(
-            'accreditations',
-            'accreditationNumber'
-          )
+          lookup: accreditationByNumber
         },
         {
           key: REGISTRATION,
           path: `payload.${references.registration}`,
-          lookup: operatorJourneyRecordByNumber(
-            'registrations',
-            'registrationNumber'
-          )
+          lookup: registrationByNumber
         }
       ]
     : // A type the Admin UI doesn't know: where its payload keeps the

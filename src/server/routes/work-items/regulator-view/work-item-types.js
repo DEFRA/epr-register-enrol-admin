@@ -76,10 +76,15 @@ const types = () => {
       caseTabs: [APPLICATION_SUMMARY_TAB_KEY, APPLICATION_HISTORY_TAB_KEY],
       buildApplicationSummary: buildAddOverseasSiteSummary,
       summaryLayout: 'add-overseas-site',
-      // As management-fe's add-ORS case header reads them.
+      // As management-fe's add-ORS case header reads them. `application`
+      // is the operator application its payload names (RA-755 AC02): the
+      // backend's change request push sends its `ApplicationId` as
+      // `accreditationApplicationId`, and keeps the work item's id on the
+      // change request, not on the application.
       references: {
         accreditation: 'accreditationReference',
-        registration: 'registrationReference'
+        registration: 'registrationReference',
+        application: 'accreditationApplicationId'
       }
     }
   }

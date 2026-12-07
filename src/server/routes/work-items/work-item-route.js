@@ -123,7 +123,8 @@ const unavailableLookup = {
 
 // The Linked records panel (AC02) and where the ids in the document link to
 // (AC04): the work item's own ID to this page, the rest to the records they
-// name. Its Legacy application is the one RA-751's lookup found.
+// name. A re-accreditation's Legacy application is the one RA-751's lookup
+// found; a type whose payload names its application lists that one.
 async function linksOf(workItem, legacy, context) {
   const legacyLookup = legacy.ok
     ? legacy.applicationId && legacyApplication(legacy.applicationId)

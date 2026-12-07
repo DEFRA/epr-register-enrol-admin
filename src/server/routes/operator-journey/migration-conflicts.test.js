@@ -389,7 +389,7 @@ describe('Viewing a migration conflict', () => {
           record: { type: 'migration-conflicts', id: CONFLICT },
           kind: 'BrandNewKind'
         },
-        message: `epr-register-enrol-backend GET ${CONFLICT_API} returned a conflict kind this page does not know`
+        message: `epr-register-enrol-backend GET ${CONFLICT_API}/{id} returned a conflict kind this page does not know`
       }
     ])
   })

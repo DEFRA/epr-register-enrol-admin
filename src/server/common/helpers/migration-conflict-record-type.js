@@ -44,23 +44,24 @@ export const CONFLICT_KINDS = [
 
 /**
  * A conflict's kind in words. A kind this page doesn't know is shown as
- * stored and logged at Error with the conflict's id, so it is noticed, as an
- * unknown status is (Tom's decision, RA-753: "Show as stored + log"). The
- * page carries on.
+ * stored and logged at Error with the conflict's id and the backend call it
+ * came from, so it is noticed, as an unknown status is (Tom's decision,
+ * RA-753: "Show as stored + log"). The page carries on.
  *
  * @param {string} kind as stored
  * @param {string} id the conflict's id
  * @param {import('pino').Logger} logger
+ * @param {string} endpoint the backend path the conflict came from, as logged: the search's, or the conflict page's `…/{id}`
  * @returns {string}
  */
-export function kindText(kind, id, logger) {
+export function kindText(kind, id, logger, endpoint) {
   const known = CONFLICT_KINDS.find(({ value }) => value === kind)
   if (known) {
     return known.text
   }
   logger.error(
     { record: { type: MIGRATION_CONFLICTS_TYPE, id }, kind },
-    `epr-register-enrol-backend GET ${PATH} returned a conflict kind this page does not know`
+    `epr-register-enrol-backend GET ${endpoint} returned a conflict kind this page does not know`
   )
   return kind
 }
@@ -123,7 +124,7 @@ export const MIGRATION_CONFLICTS = {
     const recorded = ukDateTime(item.recordedAt)
     return [
       {
-        text: kindText(item.kind, item.id, logger),
+        text: kindText(item.kind, item.id, logger, PATH),
         href: operatorJourneyRecordHref(MIGRATION_CONFLICTS, item.id),
         classes: 'app-results__ref-cell'
       },

@@ -71,7 +71,7 @@ const registrationNumberLookup = (id) => ({
  * @property {boolean} versioned whether the type keeps every version of a record, so its page has a Versions tab (AC10)
  * @property {import('joi').Schema} schema what a stored document of the type must hold besides its `_id`
  * @property {string} reference the document's field holding its own reference, the first core detail and the page's heading, under the type's reference heading
- * @property {(value: string, id: string, logger: import('pino').Logger) => string} [referenceText] the reference in words, when it is stored as a code
+ * @property {(value: string, id: string, logger: import('pino').Logger, endpoint: string) => string} [referenceText] the reference in words, when it is stored as a code; `endpoint` is the backend path the document came from, for its logs
  * @property {(document: object) => Detail[]} details the type's other details, from the current version's document
  * @property {{ key: string, type: string, field: string, id: (document: object) => string | undefined }[]} lookups
  *   details only another record holds: its name, the record type to ask, the field of its search row that holds it, and the id of the record in the document
@@ -201,12 +201,13 @@ export const RECORD_PAGES = {
  * @param {RecordPage} page
  * @param {object} document
  * @param {import('pino').Logger} logger
+ * @param {string} endpoint the backend path the document came from, as logged
  * @returns {string | null | undefined}
  */
-export function referenceOf(page, document, logger) {
+export function referenceOf(page, document, logger, endpoint) {
   const value = held(asText(document[page.reference]))
   return page.referenceText
-    ? page.referenceText(value, document._id.$oid, logger)
+    ? page.referenceText(value, document._id.$oid, logger, endpoint)
     : value
 }
 

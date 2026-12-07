@@ -153,7 +153,8 @@ async function coreDetails(record, resolve, logger) {
   return [
     {
       key: type.reference.heading,
-      value: referenceOf(page, document, logger),
+      // As getOperatorJourneyDocument logs the read it came from.
+      value: referenceOf(page, document, logger, `${type.path}/{id}`),
       reference: !page.referenceText
     },
     ...identityDetails(record, logger),

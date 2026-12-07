@@ -9,11 +9,6 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
 // This service's name to the backends it calls, and in its cookie names.
 const serviceId = 'epr-register-enrol-admin'
 
-// This service's client ID in epr-register-enrol-entra-stub (ADMIN_CLIENT_ID in
-// its src/server/common/clients.js). The same string as serviceId, but the
-// stub sets it, not this service.
-const stubClientId = 'epr-register-enrol-admin'
-
 const fourHoursMs = 14400000
 const twentyMinutesMs = 1200000
 const oneYearMs = 31536000000 // 365 days
@@ -163,15 +158,15 @@ export const config = convict({
       env: 'ENTRA_TENANT_ID'
     },
     clientId: {
-      doc: "This service's client ID in the provider. The default is the stub's client.",
+      doc: "This service's client ID in Entra ID, when AUTH_PROVIDER is defra-dev or defra-prod. Not used with the stub, whose client is fixed.",
       format: String,
-      default: stubClientId,
+      default: '',
       env: 'ENTRA_CLIENT_ID'
     },
     clientSecret: {
-      doc: "This service's client secret in the provider. The default is the stub's client secret.",
+      doc: "This service's client secret in Entra ID, when AUTH_PROVIDER is defra-dev or defra-prod. Not used with the stub, whose client is fixed.",
       format: String,
-      default: 'admin-stub-secret',
+      default: '',
       sensitive: true,
       env: 'ENTRA_CLIENT_SECRET'
     },

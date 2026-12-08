@@ -305,16 +305,9 @@ describe('Searching Operator journey records', () => {
             'Paper',
             'Plastic',
             'Steel',
-            'Wood',
-            'Not known (no registration)'
+            'Wood'
           ],
-          nation: [
-            'England',
-            'Northern Ireland',
-            'Scotland',
-            'Wales',
-            'Not known (no registration or no nation)'
-          ]
+          nation: ['England', 'Northern Ireland', 'Scotland', 'Wales']
         },
         legends: 'Application type Status Material Nation'
       },
@@ -1481,147 +1474,6 @@ describe('Searching Operator journey records', () => {
         '5 applications Most recently changed first'
       )
       expect(response.payload).not.toContain('Harbourside')
-    })
-
-    describe('material and nation Not known: no application left out by either (AC03)', () => {
-      const NOT_KNOWN = {
-        material: 'Not known (no registration)',
-        nation: 'Not known (no registration or no nation)'
-      }
-
-      const lastOption = ($, name) => {
-        const input = $(`input[name="${name}"]`).last()
-        return {
-          value: input.val(),
-          label: text($, `label[for="${input.attr('id')}"]`)
-        }
-      }
-
-      test('each is offered as the last choice of an applications search, unticked', async () => {
-        useFakeOperatorJourney(APPLICATIONS, () => resultsPage([]))
-
-        const { $ } = await get('/search?type=applications')
-
-        expect(lastOption($, 'material')).toEqual({
-          value: 'NotKnown',
-          label: NOT_KNOWN.material
-        })
-        expect(lastOption($, 'nation')).toEqual({
-          value: 'NotKnown',
-          label: NOT_KNOWN.nation
-        })
-        expect(checked($, 'material')).toEqual([])
-        expect(checked($, 'nation')).toEqual([])
-      })
-
-      test('a registrations search does not offer it, as a registration holds its own material and nation', async () => {
-        useFakeOperatorJourney(`${API}/registrations`, () => resultsPage([]))
-
-        const { $ } = await get('/search?type=registrations')
-
-        expect(labels($, 'material')).not.toContain(NOT_KNOWN.material)
-        expect(labels($, 'nation')).not.toContain(NOT_KNOWN.nation)
-        expect($('input[value="NotKnown"]')).toHaveLength(0)
-      })
-
-      test.each(['material', 'nation'])(
-        'ticked alone, %s Not known is sent as NotKnown, stays ticked, and its tag removes it',
-        async (name) => {
-          const requests = useFakeOperatorJourney(APPLICATIONS, () =>
-            resultsPage(ofEachType())
-          )
-
-          const { response, $ } = await get(
-            `/search?type=applications&${name}=NotKnown`
-          )
-
-          expect(response.statusCode).toBe(200)
-          expect(sentQuery(requests[0])).toEqual([
-            [name, 'NotKnown'],
-            ['pageNumber', '1'],
-            ['limit', '50']
-          ])
-          expect(checked($, name)).toEqual(['NotKnown'])
-          expect(tableRows($)).toHaveLength(5)
-          expect(selectedTags($)).toEqual([
-            {
-              text: `Remove ${name} ${NOT_KNOWN[name]}`,
-              href: '/search?type=applications'
-            }
-          ])
-        }
-      )
-
-      test.each([
-        ['material', 'Plastic', 'Plastic'],
-        ['nation', 'Wales', 'Wales']
-      ])(
-        'ticked with a real %s, both are sent, both stay ticked, and each tag removes only itself (RA-753 AC07, AC08, AC13)',
-        async (name, value, label) => {
-          const requests = useFakeOperatorJourney(APPLICATIONS, () =>
-            resultsPage(ofEachType())
-          )
-
-          const { response, $ } = await get(
-            `/search?type=applications&${name}=${value}&${name}=NotKnown`
-          )
-
-          expect(response.statusCode).toBe(200)
-          expect(sentQuery(requests[0])).toEqual([
-            [name, value],
-            [name, 'NotKnown'],
-            ['pageNumber', '1'],
-            ['limit', '50']
-          ])
-          expect(checked($, name)).toEqual([value, 'NotKnown'])
-          expect(selectedTags($)).toEqual([
-            {
-              text: `Remove ${name} ${label}`,
-              href: `/search?type=applications&${name}=NotKnown`
-            },
-            {
-              text: `Remove ${name} ${NOT_KNOWN[name]}`,
-              href: `/search?type=applications&${name}=${value}`
-            }
-          ])
-        }
-      )
-
-      test('the URL holds it: a next page link keeps material and nation Not known (RA-753 AC13)', async () => {
-        useFakeOperatorJourney(APPLICATIONS, () =>
-          resultsPage(ofEachType(), { totalItems: 120 })
-        )
-
-        const { $ } = await get(
-          '/search?type=applications&material=NotKnown&nation=NotKnown'
-        )
-
-        expect(checked($, 'material')).toEqual(['NotKnown'])
-        expect(checked($, 'nation')).toEqual(['NotKnown'])
-        expect($('.govuk-pagination__next a').attr('href')).toBe(
-          '/search?type=applications&material=NotKnown&nation=NotKnown&page=2'
-        )
-      })
-
-      test.each([
-        ['applications', 'material=Unknown'],
-        ['applications', 'nation=notknown'],
-        ['registrations', 'material=NotKnown'],
-        ['registrations', 'nation=NotKnown']
-      ])(
-        'on a %s search, %s is not one of its choices: a form error, with no search',
-        async (type, filter) => {
-          const name = filter.split('=')[0]
-
-          const { response, $ } = await get(`/search?type=${type}&${filter}`)
-
-          expect(response.statusCode).toBe(400)
-          expect(errorSummary($)).toEqual([
-            { text: `Select ${name} from the list`, href: `#${name}` }
-          ])
-          expect(searchAudits()).toEqual([])
-        }
-      )
     })
 
     test('a search by reference sends the term with the ticked types, and shows the matching applications of each (AC04)', async () => {

@@ -38,6 +38,7 @@ const payment = (overrides = {}) => ({
   regulatorCode: 'EA',
   attempt: 4,
   govUkPayPaymentId: '9n7a1oge70ifgp7a8v1v4hspir',
+  govUkPayService: 'EA',
   govUkPayCode: null,
   offlineChannel: null,
   paidAt: '2026-12-01T12:15:05Z',
@@ -126,6 +127,7 @@ describe('Searching payments', () => {
         payment({
           paymentId: 'declined',
           status: 'Declined',
+          govUkPayService: null,
           paid: false,
           paidAmountPence: null,
           attempt: 1,
@@ -155,7 +157,7 @@ describe('Searching payments', () => {
     ])
     const rows = tableRows($)
     expect(rows[0]).toEqual([
-      'PR/PK/EXP/50025 GOV.UK Pay · attempt 4',
+      'PR/PK/EXP/50025 GOV.UK Pay · EA service · attempt 4',
       'Succeeded',
       '£656.00 EA',
       'IYC-ORS-2026-00262, IYC-ORS-2026-00263 SUB-2026-0131',
@@ -168,7 +170,7 @@ describe('Searching payments', () => {
       '£328.00 EA'
     ])
     expect(rows[2].slice(0, 2)).toEqual([
-      'declined GOV.UK Pay · attempt 1',
+      'declined GOV.UK Pay · service not recorded · attempt 1',
       'Declined'
     ])
     expect(rows[2][3]).toMatch(/^ORS update/)

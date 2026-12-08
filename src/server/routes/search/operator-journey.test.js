@@ -1476,6 +1476,57 @@ describe('Searching Operator journey records', () => {
       expect(response.payload).not.toContain('Harbourside')
     })
 
+    describe('applications not yet linked to a registration (AC03)', () => {
+      const NOTE =
+        "Material and nation come from an application's registration, so applications not yet linked to a registration are not in these results."
+      const notes = ($) =>
+        $('[data-testid="results-note"]')
+          .map((_i, note) => $(note).text().trim())
+          .get()
+
+      test.each([
+        ['a material', 'material=Plastic', ofEachType()],
+        ['a nation', 'nation=Wales', ofEachType()],
+        ['a material and a nation', 'material=Plastic&nation=Wales', []]
+      ])(
+        'with %s ticked, the results say unlinked applications are not in them, never silently leave them out',
+        async (_case, filters, found) => {
+          useFakeOperatorJourney(APPLICATIONS, () => resultsPage(found))
+
+          const { response, $ } = await get(
+            `/search?type=applications&${filters}`
+          )
+
+          expect(response.statusCode).toBe(200)
+          expect(notes($)).toEqual([NOTE])
+        }
+      )
+
+      test('with no material or nation ticked, the results say nothing about them', async () => {
+        useFakeOperatorJourney(APPLICATIONS, () => resultsPage(ofEachType()))
+
+        const { $ } = await get(
+          `/search?type=applications&applicationType=Accreditation&status=Submitted&year=${yearsOffered[0]}`
+        )
+
+        expect($('[data-testid="results-heading"]').text().trim()).toBe(
+          '5 applications'
+        )
+        expect(notes($)).toEqual([])
+      })
+
+      test('a registration is its own: a registrations search by material says nothing about unlinked records', async () => {
+        useFakeOperatorJourney(`${API}/registrations`, () => resultsPage([]))
+
+        const { $ } = await get('/search?type=registrations&material=Plastic')
+
+        expect($('[data-testid="results-heading"]').text().trim()).toBe(
+          '0 registrations'
+        )
+        expect(notes($)).toEqual([])
+      })
+    })
+
     test('a search by reference sends the term with the ticked types, and shows the matching applications of each (AC04)', async () => {
       const [, orsChange, , , annualCharge] = ofEachType()
       const requests = useFakeOperatorJourney(APPLICATIONS, () =>

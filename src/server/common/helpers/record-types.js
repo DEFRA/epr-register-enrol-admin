@@ -104,7 +104,7 @@ const yearFilter = (heading) => ({
 /**
  * The Operator journey application types (RA-824 AC02), under the names
  * epr-register-enrol-backend stores and filters them by (`ApplicationType`),
- * with the labels the ticket gives them, agreed for RA-824 as written.
+ * with the labels AC02 gives them.
  */
 export const APPLICATION_TYPES = [
   option('Accreditation'),
@@ -124,8 +124,8 @@ const applicationTypeFilter = {
 // details, which only an Accreditation application has. So the year filter
 // is offered only when Accreditation is the only application type ticked
 // (none ticked is every type), and a year with any other choice is an error
-// rather than a search that silently leaves out the other types (agreed for
-// RA-824). The backend refuses the same search.
+// rather than a search that silently leaves out the other types (AC03: the
+// search never silently drops records). The backend refuses the same search.
 const accreditationYearFilter = {
   ...yearFilter('Accreditation year'),
   appliesTo: ({ applicationType: types }) =>
@@ -341,8 +341,7 @@ function itemSchema({ statuses, reference, subtype }) {
 /**
  * A record's kind, in words: an application's type (RA-824), by its label,
  * or, for one the page doesn't know, as stored, logged at Error with the
- * record type and ID so it is noticed, as statusCell does for a status (as
- * agreed for RA-753: show as stored and log).
+ * record type and ID so it is noticed, as statusCell does for a status.
  *
  * @param {RecordType} type an Operator journey type with a subtype
  * @param {{ id: string } & Record<string, string>} item its search row, or its record's id and stored value
@@ -451,8 +450,8 @@ function operatorJourneyType({
 /**
  * What the Operator journey applications type was called before RA-824
  * widened it from Accreditation applications to every application type. Its
- * search and record page links redirect to the type's own (agreed for RA-824
- * when the type was renamed to Applications).
+ * search and record page links redirect to the type's own, so links shared
+ * before the rename keep working (RA-753 AC13, which RA-824 keeps).
  */
 export const FORMER_APPLICATIONS_TYPE = 'accreditation-applications'
 

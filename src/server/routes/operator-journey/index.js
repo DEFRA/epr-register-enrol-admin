@@ -347,7 +347,7 @@ export const operatorJourney = {
             failAction(request, h, error) {
               const { recordType, recordId } = request.params
               // The record type RA-824 renamed: the same record, at its
-              // type's own address (agreed for RA-824 with the rename).
+              // type's own address, so shared links keep working (RA-753 AC13).
               if (recordType === FORMER_APPLICATIONS_TYPE) {
                 return h
                   .redirect(

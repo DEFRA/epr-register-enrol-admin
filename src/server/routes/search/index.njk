@@ -4,7 +4,6 @@
 {% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/input/macro.njk" import govukInput %}
-{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/pagination/macro.njk" import govukPagination %}
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
@@ -114,10 +113,6 @@
               </h2>
               <p class="govuk-body-s govuk-hint">{{ recordType.orderHint }}</p>
             </div>
-
-            {% for note in notes %}
-              {{ govukInsetText({ text: note, attributes: { "data-testid": "results-note" } }) }}
-            {% endfor %}
 
             {% if results.rows.length %}
               <table class="govuk-table app-results" data-testid="results">

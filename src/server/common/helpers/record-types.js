@@ -165,16 +165,33 @@ export const misappliedFilters = (recordType, criteria) =>
 
 const nationFilter = { name: 'nation', heading: 'Nation', options: NATIONS }
 
-// RA-824 AC03: an application's material and nation are its registration's,
-// so one not yet linked to a registration matches neither filter. The search
-// says so, rather than leave a user to read the results as every application
-// of that material or nation.
-const UNLINKED_APPLICATIONS_NOTE =
-  "Material and nation come from an application's registration, so applications not yet linked to a registration are not in these results."
 const materialFilter = {
   name: 'material',
   heading: 'Material',
   options: MATERIALS
+}
+
+// RA-824 AC03: an application's material and nation are its registration's,
+// and the search never silently drops records. So the applications search's
+// material and nation each offer one more choice, Not known, as agreed with
+// the product owner (Adam Slack): the applications with no current
+// registration and, for nation, those whose registration has no nation,
+// which no real material or nation finds. Ticked with real values, it finds
+// those too, as any filter's values do (RA-753 AC07). Only the applications
+// search takes it.
+const NOT_KNOWN = 'NotKnown'
+
+const applicationMaterialFilter = {
+  ...materialFilter,
+  options: [...MATERIALS, option(NOT_KNOWN, 'Not known (no registration)')]
+}
+
+const applicationNationFilter = {
+  ...nationFilter,
+  options: [
+    ...NATIONS,
+    option(NOT_KNOWN, 'Not known (no registration or no nation)')
+  ]
 }
 
 /**
@@ -184,7 +201,6 @@ const materialFilter = {
  * @property {boolean} inUrl whether its links name it (the Legacy type is what a URL with no type means, so its links don't)
  * @property {{ heading: string, field?: string }} [reference] an Operator journey type's own reference: what it is called, and its search row's field (none for a migration conflict, whose row is its own)
  * @property {Filter} [subtype] the filter of an Operator journey type whose records are of several kinds (an application's type, RA-824): its search row's field of the same name is shown in a column of the same heading
- * @property {(criteria: Record<string, unknown>) => string[]} [notes] what a search's results leave out that its filters don't say, shown above them
  * @property {string} title the page's title and heading for it
  * @property {{ one: string, many: string }} noun what one and many of it are called
  * @property {{ one: string, many: string }} counted what the "Showing" line counts
@@ -509,12 +525,6 @@ export const RECORD_TYPES = [
       // Every application type stores the one ApplicationStatus, the same
       // values as Legacy, shown the same way.
       statuses: APPLICATION_STATUSES,
-      notes: (criteria) =>
-        [materialFilter, nationFilter].some(
-          (filter) => tickedValues(filter, criteria[filter.name]).length > 0
-        )
-          ? [UNLINKED_APPLICATIONS_NOTE]
-          : [],
       searchFields: searchFields(
         'id',
         'applicationReference',
@@ -527,8 +537,8 @@ export const RECORD_TYPES = [
         applicationTypeFilter,
         STATUS,
         accreditationYearFilter,
-        materialFilter,
-        nationFilter
+        applicationMaterialFilter,
+        applicationNationFilter
       ]
     }),
     // Recorded under the name it had before RA-824 widened it, so a search of

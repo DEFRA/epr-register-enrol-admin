@@ -102,8 +102,7 @@ function searchPage(
           radios: filter.any !== undefined,
           items: filterItems(filter, form[filter.name], offered[filter.name])
         })),
-      clearHref: typeHref(recordType),
-      notes: recordType.notes?.(form) ?? []
+      clearHref: typeHref(recordType)
     }),
     unavailable,
     errors,

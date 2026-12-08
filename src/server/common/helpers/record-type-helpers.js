@@ -21,6 +21,10 @@ const SEARCH_FIELDS = Object.fromEntries(
     ['applicationReference', 'Application reference'],
     ['registrationNumber', REGISTRATION_NUMBER],
     ['orsId', 'ORS ID', 'ORS ID'],
+    // RA-823: the ids a migration conflict names.
+    ['reExRegistrationId', 'ReEx registration ID', 'ReEx registration ID'],
+    ['registrationId', 'Registration ID', 'registration ID'],
+    ['applicationId', 'Application ID', 'application ID'],
     ['organisationNumber', 'Organisation number'],
     ['organisationName', 'Organisation name'],
     ['paymentReference', 'Payment reference'],
@@ -71,3 +75,19 @@ export function statusCell(type, item, logger) {
 // A value as held: null for null, or for a string that is blank.
 export const held = (value) =>
   typeof value === 'string' && value.trim() === '' ? null : value
+
+/**
+ * Where an Operator journey record's page is: `/operator-journey/{type}/{id}`
+ * (RA-754). The namespace keeps these apart from the Legacy record pages at
+ * `/accreditation-applications/{reference}`, whose segment an Operator
+ * journey type shares.
+ *
+ * @param {{ value: string }} type its record type
+ * @param {string} id the record's `id` in a search row
+ * @param {number} [version] one version of it, when not the current one
+ * @returns {string}
+ */
+export const operatorJourneyRecordHref = (type, id, version) =>
+  `/operator-journey/${type.value}/${encodeURIComponent(id)}${
+    version === undefined ? '' : `?version=${version}`
+  }`

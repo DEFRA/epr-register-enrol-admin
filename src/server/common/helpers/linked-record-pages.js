@@ -28,6 +28,10 @@ const WORK_ITEMS = 'Case management work items'
 const OVERSEAS_SITES = 'Overseas reprocessing sites'
 const OPERATOR_APPLICATIONS = 'Operator applications'
 const LEGACY_APPLICATIONS = 'Legacy applications'
+const KEPT_APPLICATION = 'Kept application'
+// A conflict's applicationIds: for a details conflict, the ones whose values
+// were not kept; for one with no winner, all of them (MigrationConflict.cs).
+const APPLICATIONS_CONCERNED = 'Applications concerned'
 
 const registration = operatorJourneyRecord('registrations')
 const application = operatorJourneyRecord(APPLICATIONS)
@@ -200,6 +204,40 @@ export const OPERATOR_JOURNEY_LINKS = {
       key: WORK_ITEMS,
       path: 'reExOrganisationId',
       lookup: workItemsWhere('operatorOrganisationId'),
+      panelOnly: true
+    }
+  ],
+  // RA-823 AC05: the registration and applications a migration conflict
+  // names, by their entity ids, the application whose values were kept
+  // (its winner) apart from the rest, so it is marked as kept: listed once,
+  // as kept, should applicationIds name it too. Each
+  // application's Legacy Record page, which has the same id, is beside it.
+  // An id no record has is "Not found": a conflict can name an application
+  // the migration never got as far as writing.
+  'migration-conflicts': [
+    { key: REGISTRATION, path: 'registrationId', lookup: registration },
+    {
+      key: KEPT_APPLICATION,
+      path: 'winnerApplicationId',
+      lookup: application
+    },
+    {
+      key: `${KEPT_APPLICATION} (Legacy)`,
+      path: 'winnerApplicationId',
+      lookup: legacyApplication,
+      panelOnly: true
+    },
+    {
+      key: APPLICATIONS_CONCERNED,
+      path: 'applicationIds[]',
+      except: 'winnerApplicationId',
+      lookup: application
+    },
+    {
+      key: `${APPLICATIONS_CONCERNED} (Legacy)`,
+      path: 'applicationIds[]',
+      except: 'winnerApplicationId',
+      lookup: legacyApplication,
       panelOnly: true
     }
   ]

@@ -171,7 +171,7 @@ describe('Searching Operator journey records', () => {
     )
 
   describe('the record type choice (AC01, AC02)', () => {
-    test('offers the Legacy applications, the five Operator journey record types and payments', async () => {
+    test('offers the Legacy applications, the five Operator journey record types, migration conflicts and payments', async () => {
       useFakeOperatorJourney(`${API}/registrations`, () => resultsPage([]))
 
       const { response, $ } = await get('/search?type=registrations')
@@ -205,6 +205,7 @@ describe('Searching Operator journey records', () => {
           value: 'overseas-sites',
           text: 'Operator journey: overseas reprocessing sites'
         },
+        { value: 'migration-conflicts', text: 'Migration conflicts' },
         { value: 'payments', text: 'Payments' }
       ])
       expect($('#type option:selected').val()).toBe('registrations')

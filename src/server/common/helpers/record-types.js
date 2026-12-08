@@ -11,6 +11,7 @@ import {
   statusTag
 } from './legacy-application.js'
 import { maskName } from './mask-personal-data.js'
+import { MIGRATION_CONFLICTS } from './migration-conflict-record-type.js'
 import { PAYMENTS } from './payment-record-type.js'
 import { TAG_COLOURS } from './tag-colours.js'
 import {
@@ -18,6 +19,7 @@ import {
   REGISTRATION_NUMBER,
   STATUS,
   held,
+  operatorJourneyRecordHref,
   option,
   searchFields,
   searchHint,
@@ -25,7 +27,7 @@ import {
 } from './record-type-helpers.js'
 import { ukDateTime } from './uk-date-time.js'
 
-export { held, statusCell }
+export { held, operatorJourneyRecordHref, statusCell }
 export { PAYMENTS_TYPE } from './payment-record-type.js'
 
 // Shown in a Legacy row for a value the application has none of.
@@ -34,29 +36,14 @@ const NONE = 'None'
 /**
  * The records the search page (/search) finds, one entry per record type:
  * the Legacy accreditation applications (RA-740), the Operator journey
- * collections (RA-753) and the payments (RA-600), each read from
+ * collections (RA-753), the payments (RA-600) and the conflicts the
+ * Operator journey migration recorded (RA-823), each read from
  * epr-register-enrol-backend's admin API (its docs/openapi/admin-api.yaml).
  * Each entry is everything the page knows
  * about its type: its backend path, its wording, the fields its search box
  * searches, its filters, how a stored item is checked and how it is shown.
  * Another type is another entry.
  */
-
-/**
- * Where an Operator journey record's page is: `/operator-journey/{type}/{id}`
- * (RA-754). The namespace keeps these apart from the Legacy record pages at
- * `/accreditation-applications/{reference}`, whose segment an Operator
- * journey type shares.
- *
- * @param {{ value: string }} type its record type
- * @param {string} id the record's `id` in a search row
- * @param {number} [version] one version of it, when not the current one
- * @returns {string}
- */
-export const operatorJourneyRecordHref = (type, id, version) =>
-  `/operator-journey/${type.value}/${encodeURIComponent(id)}${
-    version === undefined ? '' : `?version=${version}`
-  }`
 
 const NATIONS = ['England', 'NorthernIreland', 'Scotland', 'Wales'].map(
   (value) => option(value, nationName(value))
@@ -122,7 +109,7 @@ const materialFilter = {
  * @property {string} value its `type` in this page's URL
  * @property {string} text its name in the record type choice
  * @property {boolean} inUrl whether its links name it (the Legacy type is what a URL with no type means, so its links don't)
- * @property {{ heading: string, field: string }} [reference] an Operator journey type's own reference: what it is called, and its search row's field
+ * @property {{ heading: string, field?: string }} [reference] an Operator journey type's own reference: what it is called, and its search row's field (none for a migration conflict, whose row is its own)
  * @property {string} title the page's title and heading for it
  * @property {{ one: string, many: string }} noun what one and many of it are called
  * @property {{ one: string, many: string }} counted what the "Showing" line counts
@@ -496,6 +483,7 @@ export const RECORD_TYPES = [
       }
     ]
   }),
+  MIGRATION_CONFLICTS,
   PAYMENTS
 ]
 

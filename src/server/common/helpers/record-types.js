@@ -495,41 +495,47 @@ export const RECORD_TYPES = [
     ]
   }),
   // Every application type (RA-824), each found as its current version.
-  operatorJourneyType({
-    value: 'applications',
-    text: 'Operator journey: applications',
-    noun: { one: 'application', many: 'applications' },
-    path: '/admin/operator-journey/applications',
-    reference: {
-      heading: 'Application reference',
-      field: 'applicationReference'
-    },
-    subtype: applicationTypeFilter,
-    // Every application type stores the one ApplicationStatus, the same
-    // values as Legacy, shown the same way.
-    statuses: APPLICATION_STATUSES,
-    notes: (criteria) =>
-      [materialFilter, nationFilter].some(
-        (filter) => tickedValues(filter, criteria[filter.name]).length > 0
-      )
-        ? [UNLINKED_APPLICATIONS_NOTE]
-        : [],
-    searchFields: searchFields(
-      'id',
-      'applicationReference',
-      'accreditationNumber',
-      'registrationNumber',
-      'organisationNumber',
-      'organisationName'
-    ),
-    filters: [
-      applicationTypeFilter,
-      STATUS,
-      accreditationYearFilter,
-      materialFilter,
-      nationFilter
-    ]
-  }),
+  {
+    ...operatorJourneyType({
+      value: 'applications',
+      text: 'Operator journey: applications',
+      noun: { one: 'application', many: 'applications' },
+      path: '/admin/operator-journey/applications',
+      reference: {
+        heading: 'Application reference',
+        field: 'applicationReference'
+      },
+      subtype: applicationTypeFilter,
+      // Every application type stores the one ApplicationStatus, the same
+      // values as Legacy, shown the same way.
+      statuses: APPLICATION_STATUSES,
+      notes: (criteria) =>
+        [materialFilter, nationFilter].some(
+          (filter) => tickedValues(filter, criteria[filter.name]).length > 0
+        )
+          ? [UNLINKED_APPLICATIONS_NOTE]
+          : [],
+      searchFields: searchFields(
+        'id',
+        'applicationReference',
+        'accreditationNumber',
+        'registrationNumber',
+        'organisationNumber',
+        'organisationName'
+      ),
+      filters: [
+        applicationTypeFilter,
+        STATUS,
+        accreditationYearFilter,
+        materialFilter,
+        nationFilter
+      ]
+    }),
+    // Recorded under the name it had before RA-824 widened it, so a search of
+    // the audit log for that name still finds every search of it. Its
+    // criteria say which application types were ticked.
+    auditAction: `search-operator-journey-${FORMER_APPLICATIONS_TYPE}`
+  },
   operatorJourneyType({
     value: 'registrations',
     text: 'Operator journey: registrations',

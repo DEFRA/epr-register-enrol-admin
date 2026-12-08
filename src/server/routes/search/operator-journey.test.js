@@ -761,7 +761,7 @@ describe('Searching Operator journey records', () => {
         {
           event: {
             category: 'search',
-            action: 'search-operator-journey-applications'
+            action: 'search-operator-journey-accreditation-applications'
           },
           context: {
             q: 'harbour',
@@ -1637,7 +1637,7 @@ describe('Searching Operator journey records', () => {
       )
     })
 
-    test('a search is recorded in the audit log as a search of applications', async () => {
+    test('a search is recorded in the audit log under the action it had before the rename, so searches of the log for it still find it', async () => {
       useFakeOperatorJourney(APPLICATIONS, () => resultsPage([]))
 
       await get('/search?type=applications&applicationType=OrsChange')
@@ -1648,7 +1648,7 @@ describe('Searching Operator journey records', () => {
         [
           {
             category: 'search',
-            action: 'search-operator-journey-applications'
+            action: 'search-operator-journey-accreditation-applications'
           },
           {
             q: '',

@@ -380,6 +380,14 @@ describe('Viewing a payment (RA-861)', () => {
       expect(
         $('[data-testid="payment-details"] .govuk-tag').attr('class')
       ).toContain('govuk-tag--grey')
+      // As the search does (RA-753): shown as stored, and logged to be noticed.
+      expect(
+        logs
+          .filter(({ level }) => level === 'error')
+          .map(({ message }) => message)
+      ).toEqual([
+        'epr-register-enrol-backend GET /admin/payments/{paymentId} returned a status this page does not know'
+      ])
       expect(details($, '[data-testid="gov-pay"]')).toEqual([
         ['Service', 'Not held'],
         ['Account', 'test'],
@@ -404,7 +412,11 @@ describe('Viewing a payment (RA-861)', () => {
         "This payment's other attempts are unavailable right now. Try again later."
       )
       expect(text($, 'h1')).toBe('RA-PAY-000318-3')
-      expect($('[data-testid="attempts"] li')).toHaveLength(0)
+      expect($('[data-testid="attempts"]')).toHaveLength(0)
+      expect(text($, 'a[href="#payment-attempts"]')).toBe('Payment attempts')
+      expect(text($, '[data-testid="attempts-unavailable"]')).toBe(
+        "This payment's other attempts are unavailable right now."
+      )
     })
   })
 

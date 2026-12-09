@@ -41,6 +41,12 @@ export const pounds = (pence) =>
 // stores. A channel not listed here is shown as stored.
 export const OFFLINE_CHANNELS = { BankTransfer: 'Bank transfer' }
 
+// The regulators a payment can be for, by the code the backend stores.
+export const REGULATORS = {
+  EA: 'Environment Agency',
+  NRW: 'Natural Resources Wales'
+}
+
 const offlineChannel = (channel) =>
   channel ? (OFFLINE_CHANNELS[channel] ?? channel) : NOT_HELD
 
@@ -115,8 +121,7 @@ export const PAYMENTS = {
       name: 'regulator',
       heading: 'Regulator',
       options: [
-        option('EA', 'Environment Agency'),
-        option('NRW', 'Natural Resources Wales'),
+        ...Object.entries(REGULATORS).map(([code, name]) => option(code, name)),
         option('Other')
       ]
     },

@@ -4,12 +4,15 @@ import { workItemHref } from '#/server/common/helpers/case-management.js'
 import { idOf } from '#/server/common/helpers/document-lines.js'
 import {
   OFFLINE_CHANNELS,
-  PAYMENT_STATUSES,
+  PAYMENTS,
+  REGULATORS,
   paymentHref,
   pounds
 } from '#/server/common/helpers/payment-record-type.js'
-import { operatorJourneyRecordHref } from '#/server/common/helpers/record-type-helpers.js'
-import { TAG_COLOURS } from '#/server/common/helpers/tag-colours.js'
+import {
+  operatorJourneyRecordHref,
+  statusCell
+} from '#/server/common/helpers/record-type-helpers.js'
 import { ukDateTimeText } from '#/server/common/helpers/uk-date-time.js'
 
 // What a payment ID in the URL may be: letters, digits and hyphens, as a
@@ -25,8 +28,6 @@ export const paymentParams = Joi.object({
 
 // The Operator journey record type an application's model link names.
 const APPLICATIONS = { value: 'accreditation-applications' }
-
-const REGULATORS = { EA: 'Environment Agency', NRW: 'Natural Resources Wales' }
 
 const METHODS = { GovUkPay: 'Card (GOV.PAY)', Offline: 'Offline' }
 
@@ -52,18 +53,21 @@ const yesNo = (value) => {
   return value === false ? 'No' : BLANK
 }
 
+// The payment read on its own, for the log line an unknown status writes.
+const PAYMENT_READ = { ...PAYMENTS, path: '/admin/payments/{paymentId}' }
+
 /**
- * A payment status's tag: its own words and colour, or the value as stored in
- * grey for one this page doesn't know.
+ * A payment status's tag, as the search results show it: its own words and
+ * colour, or for a status this page doesn't know, the value as stored in grey,
+ * logged at Error with the call it came from so it is noticed.
  *
- * @param {string} status
+ * @param {{ value: string, path: string, statuses: object[] }} type where the payment came from
+ * @param {{ paymentId: string, status: string }} payment
+ * @param {import('pino').Logger} logger
  */
-export function statusTag(status) {
-  const known = PAYMENT_STATUSES.find(({ value }) => value === status)
-  return known
-    ? { text: known.text, classes: known.classes }
-    : { text: text(status), classes: TAG_COLOURS.grey }
-}
+const statusTag = (type, payment, logger) =>
+  statusCell(type, { id: payment.paymentId, status: payment.status }, logger)
+    .tag
 
 /**
  * The payment's heading: its payment reference, or its ID when it has none.
@@ -92,8 +96,9 @@ export const paymentCaption = (payment) =>
  * The details in the header (AC02, AC03): every one, blank when not held.
  *
  * @param {object} payment relaxed extended JSON, masked
+ * @param {import('pino').Logger} logger
  */
-export function headerDetails(payment) {
+export function headerDetails(payment, logger) {
   const rows = [
     { key: 'Payment ID', value: text(payment.paymentId), reference: true },
     { key: 'Method', value: METHODS[payment.method] ?? text(payment.method) },
@@ -133,7 +138,7 @@ export function headerDetails(payment) {
       { key: 'Comments', value: text(offline.comments) }
     )
   }
-  return { status: statusTag(payment.status), rows }
+  return { status: statusTag(PAYMENT_READ, payment, logger), rows }
 }
 
 /**
@@ -228,8 +233,9 @@ const ownRow = (payment) => ({
  *
  * @param {object} payment the payment shown, relaxed extended JSON
  * @param {object[]} items payments search rows for its submission reference
+ * @param {import('pino').Logger} logger
  */
-export function attemptRows(payment, items) {
+export function attemptRows(payment, items, logger) {
   const sameSubmission = payment.submissionReference
     ? items.filter(
         (item) => item.submissionReference === payment.submissionReference
@@ -243,7 +249,7 @@ export function attemptRows(payment, items) {
         item.paymentId === payment.paymentId
           ? undefined
           : paymentHref(item.paymentId),
-      status: statusTag(item.status),
+      status: statusTag(PAYMENTS, item, logger),
       meta: [
         when(item.createdAt),
         money(item.paidAmountPence ?? item.amountPence),

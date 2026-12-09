@@ -111,9 +111,11 @@ async function handler(request, h) {
       caption: paymentCaption(payment),
       breadcrumbs: [searchCrumb, paymentsCrumb, { text: title }],
       unavailable: attempts.ok ? [] : [ATTEMPTS_UNAVAILABLE],
-      details: headerDetails(payment),
+      details: headerDetails(payment, request.logger),
       applications: applicationRows(payment),
-      attempts: attempts.ok ? attemptRows(payment, attempts.items) : [],
+      attempts: attempts.ok
+        ? attemptRows(payment, attempts.items, request.logger)
+        : undefined,
       govPay: govPayRows(payment),
       lines: documentLines(payment)
     })

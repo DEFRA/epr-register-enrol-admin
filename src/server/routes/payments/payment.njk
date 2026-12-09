@@ -64,7 +64,7 @@
           <a class="govuk-tabs__tab" href="#applications">Applications ({{ applications.length }})</a>
         </li>
         <li class="govuk-tabs__list-item">
-          <a class="govuk-tabs__tab" href="#payment-attempts">Payment attempts ({{ attempts.length }})</a>
+          <a class="govuk-tabs__tab" href="#payment-attempts">Payment attempts{% if attempts %} ({{ attempts.length }}){% endif %}</a>
         </li>
         <li class="govuk-tabs__list-item">
           <a class="govuk-tabs__tab" href="#gov-pay">GOV.PAY</a>
@@ -118,6 +118,9 @@
 
       <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="payment-attempts">
         <h2 class="govuk-heading-m">Payment attempts</h2>
+        {% if not attempts %}
+          <p class="govuk-body" data-testid="attempts-unavailable">This payment's other attempts are unavailable right now.</p>
+        {% else %}
         <p class="govuk-body-s">Every payment for this submission, newest first.</p>
         <ol class="app-timeline" data-testid="attempts">
           {% for attempt in attempts %}
@@ -135,6 +138,7 @@
             </li>
           {% endfor %}
         </ol>
+        {% endif %}
       </div>
 
       <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="gov-pay">

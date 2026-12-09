@@ -171,6 +171,29 @@ const materialFilter = {
   options: MATERIALS
 }
 
+// RA-824 AC03: an application's material and nation are its registration's,
+// and the search never silently drops records. So the applications search's
+// material and nation each offer one more choice, Not known: the
+// applications with no current
+// registration and, for nation, those whose registration has no nation,
+// which no real material or nation finds. Ticked with real values, it finds
+// those too, as any filter's values do (RA-753 AC07). Only the applications
+// search takes it.
+const NOT_KNOWN = 'NotKnown'
+
+const applicationMaterialFilter = {
+  ...materialFilter,
+  options: [...MATERIALS, option(NOT_KNOWN, 'Not known (no registration)')]
+}
+
+const applicationNationFilter = {
+  ...nationFilter,
+  options: [
+    ...NATIONS,
+    option(NOT_KNOWN, 'Not known (no registration or no nation)')
+  ]
+}
+
 /**
  * @typedef {object} RecordType
  * @property {string} value its `type` in this page's URL
@@ -514,8 +537,8 @@ export const RECORD_TYPES = [
         applicationTypeFilter,
         STATUS,
         accreditationYearFilter,
-        materialFilter,
-        nationFilter
+        applicationMaterialFilter,
+        applicationNationFilter
       ]
     }),
     // Recorded under the name it had before RA-824 widened it, so a search of

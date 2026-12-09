@@ -292,6 +292,22 @@ describe('Viewing a payment (RA-861)', () => {
       expect(text($, rows[1])).toBe('£1,100.00')
     })
 
+    test('an application linked without a reference is linked by its ID', async () => {
+      serve(
+        storedCardPayment({
+          applications: [
+            {
+              model: { entityId: { $oid: ENTITY_ID }, version: 1 },
+              chargePence: 110000
+            }
+          ]
+        })
+      )
+      const { $ } = await get()
+
+      expect(text($, '[data-testid="application-link"]')).toBe(ENTITY_ID)
+    })
+
     test("the attempts are the submission's payments, newest first, each linked but this one (AC07)", async () => {
       const { search } = serve(storedCardPayment())
       const { $ } = await get()
@@ -342,6 +358,9 @@ describe('Viewing a payment (RA-861)', () => {
         ['Card', 'Visa debit'],
         ['Last checked', '9 Dec 2026, 09:34']
       ])
+      expect(text($, '[data-testid="gov-pay"] [data-testid="copy"]')).toBe(
+        'Copy GOV.PAY payment ID'
+      )
       expect(
         Object.fromEntries(details($, '[data-testid="payment-details"]')).Paid
       ).toBe('No')

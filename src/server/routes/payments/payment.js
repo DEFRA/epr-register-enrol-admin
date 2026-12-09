@@ -153,7 +153,8 @@ export function applicationRows(payment) {
     const modelId = idOf(application.model?.entityId)
     const workItemId = idOf(application.workItemId)
     return {
-      reference: text(application.applicationReference),
+      // A link's text is the record's reference, or its id (AGENTS.md).
+      reference: text(application.applicationReference) || (modelId ?? BLANK),
       href: modelId && operatorJourneyRecordHref(APPLICATIONS, modelId),
       label: text(application.label),
       charge: money(application.chargePence),
@@ -242,7 +243,7 @@ export function attemptRows(payment, items, logger) {
       )
     : [ownRow(payment)]
   return sameSubmission
-    .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .map((item) => ({
       attempt: item.attempt,
       href:

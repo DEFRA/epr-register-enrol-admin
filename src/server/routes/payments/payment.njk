@@ -13,7 +13,7 @@
       <dd class="govuk-body govuk-!-margin-bottom-0 govuk-!-margin-left-0">
         {%- if row.value -%}
           <span{% if row.reference %} class="app-details__reference"{% endif %}>{{ row.value }}</span>
-          {%- if row.reference %} {{ copyButton(row.value, row.key | lower) }}{% endif -%}
+          {%- if row.reference %} {{ copyButton(row.value, row.key) }}{% endif -%}
         {%- else -%}
           <span class="govuk-visually-hidden">Not held</span>
         {%- endif -%}
@@ -96,7 +96,7 @@
               <tr class="govuk-table__row">
                 <td class="govuk-table__cell">
                   {%- if application.href -%}
-                    <a class="govuk-link app-details__reference" href="{{ application.href }}" data-testid="application-link">{{ application.reference or "Application" }}</a>
+                    <a class="govuk-link app-details__reference" href="{{ application.href }}" data-testid="application-link">{{ application.reference }}</a>
                   {%- else -%}
                     <span class="app-details__reference">{{ application.reference }}</span>
                   {%- endif -%}

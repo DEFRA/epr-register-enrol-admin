@@ -104,6 +104,7 @@ async function handler(request, h) {
   const payment = maskPersonalData(result.payment)
   const attempts = await attemptsFor(payment, request.logger)
   const title = paymentTitle(payment)
+  const details = headerDetails(payment, request.logger)
   return noStore(
     h.view('payments/payment', {
       pageTitle: title,
@@ -111,10 +112,10 @@ async function handler(request, h) {
       caption: paymentCaption(payment),
       breadcrumbs: [searchCrumb, paymentsCrumb, { text: title }],
       unavailable: attempts.ok ? [] : [ATTEMPTS_UNAVAILABLE],
-      details: headerDetails(payment, request.logger),
+      details,
       applications: applicationRows(payment),
       attempts: attempts.ok
-        ? attemptRows(payment, attempts.items, request.logger)
+        ? attemptRows(payment, attempts.items, details.status, request.logger)
         : undefined,
       govPay: govPayRows(payment),
       lines: documentLines(payment)
@@ -139,7 +140,16 @@ export const payments = {
           validate: {
             params: paymentParams,
             failAction(request, h) {
-              return notFound(h, request.params.paymentId).takeover()
+              const { paymentId } = request.params
+              // AC12: audited like any other payment not found. The ID failed
+              // validation, so only its first 100 characters are kept.
+              auditRecordView(
+                VIEW_AUDIT,
+                request.auth.credentials.user,
+                { paymentId: String(paymentId).slice(0, 100) },
+                'not-found'
+              )
+              return notFound(h, paymentId).takeover()
             }
           }
         },

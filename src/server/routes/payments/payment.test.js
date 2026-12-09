@@ -332,6 +332,25 @@ describe('Viewing a payment (RA-861)', () => {
       ).toEqual(['/payments/a2', '/payments/a1'])
     })
 
+    test("the payment shown is listed even when the search's page of rows leaves it out, and an attempt with no date sorts last", async () => {
+      serve(
+        storedCardPayment({ createdAt: undefined }),
+        resultsPage(attemptRows.filter((r) => r.paymentId !== PAYMENT_ID))
+      )
+      const { $ } = await get()
+
+      const items = $('[data-testid="attempts"] li')
+        .map((_i, li) => text($, li))
+        .get()
+      expect(items).toHaveLength(3)
+      expect(items[2]).toBe(
+        'Attempt 3 Succeeded £2,200.00 · RA-PAY-000318-3 GOV.PAY · NRW'
+      )
+      expect(text($, 'a[href="#payment-attempts"]')).toBe(
+        'Payment attempts (3)'
+      )
+    })
+
     test('the GOV.PAY tab shows the service, account, ids, state, wallet, card and last check (AC08)', async () => {
       serve(
         storedCardPayment({
@@ -542,6 +561,11 @@ describe('Viewing a payment (RA-861)', () => {
 
       expect(response.statusCode).toBe(404)
       expect(record).toHaveLength(0)
+      expect(viewAudits()).toEqual([
+        expect.objectContaining({
+          context: { paymentId: 'not..an-id/', outcome: 'not-found' }
+        })
+      ])
     })
 
     test('when the backend cannot be reached the page says payments are unavailable, and the view is audited (AC11, AC12)', async () => {

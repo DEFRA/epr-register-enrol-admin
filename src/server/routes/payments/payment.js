@@ -44,6 +44,9 @@ const when = (value) => {
   return typeof instant === 'string' ? ukDateTimeText(instant) : BLANK
 }
 
+// An ISO instant as a number to sort by; one with no date sorts as oldest.
+const sortTime = (value) => Date.parse(value) || 0
+
 const money = (pence) => (typeof pence === 'number' ? pounds(pence) : BLANK)
 
 const yesNo = (value) => {
@@ -234,23 +237,30 @@ const ownRow = (payment) => ({
  *
  * @param {object} payment the payment shown, relaxed extended JSON
  * @param {object[]} items payments search rows for its submission reference
+ * @param {{ text: string, classes: string }} ownStatus the header's status tag,
+ *   so an unknown status is logged once
  * @param {import('pino').Logger} logger
  */
-export function attemptRows(payment, items, logger) {
-  const sameSubmission = payment.submissionReference
+export function attemptRows(payment, items, ownStatus, logger) {
+  // The payment shown is always listed, even if the search's page of rows
+  // left it out; its own stored values stand in for its search row.
+  const others = payment.submissionReference
     ? items.filter(
-        (item) => item.submissionReference === payment.submissionReference
+        (item) =>
+          item.submissionReference === payment.submissionReference &&
+          item.paymentId !== payment.paymentId
       )
-    : [ownRow(payment)]
-  return sameSubmission
-    .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    : []
+  const own = ownRow(payment)
+  return [own, ...others]
+    .toSorted((a, b) => sortTime(b.createdAt) - sortTime(a.createdAt))
     .map((item) => ({
       attempt: item.attempt,
       href:
         item.paymentId === payment.paymentId
           ? undefined
           : paymentHref(item.paymentId),
-      status: statusTag(PAYMENTS, item, logger),
+      status: item === own ? ownStatus : statusTag(PAYMENTS, item, logger),
       meta: [
         when(item.createdAt),
         money(item.paidAmountPence ?? item.amountPence),

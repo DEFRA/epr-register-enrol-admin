@@ -236,7 +236,7 @@ export function attemptRows(payment, items) {
       )
     : [ownRow(payment)]
   return sameSubmission
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((item) => ({
       attempt: item.attempt,
       href:

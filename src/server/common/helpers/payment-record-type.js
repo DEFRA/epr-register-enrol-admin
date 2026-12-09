@@ -11,7 +11,7 @@ import {
 import { ukDateTime } from './uk-date-time.js'
 
 // RA-600: a payment's status words and colours, as the backend stores them.
-const PAYMENT_STATUSES = [
+export const PAYMENT_STATUSES = [
   { value: 'Created', text: 'Created', classes: 'govuk-tag--blue' },
   { value: 'InProgress', text: 'In progress', classes: 'govuk-tag--blue' },
   { value: 'Succeeded', text: 'Succeeded', classes: 'govuk-tag--green' },
@@ -32,14 +32,14 @@ const PAYMENT_STATUSES = [
   { value: 'Unknown', text: 'Unknown', classes: 'govuk-tag--yellow' }
 ]
 
-const pounds = (pence) =>
+export const pounds = (pence) =>
   new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(
     pence / 100
   )
 
 // How an offline payment was made, in words, for each channel the backend
 // stores. A channel not listed here is shown as stored.
-const OFFLINE_CHANNELS = { BankTransfer: 'Bank transfer' }
+export const OFFLINE_CHANNELS = { BankTransfer: 'Bank transfer' }
 
 const offlineChannel = (channel) =>
   channel ? (OFFLINE_CHANNELS[channel] ?? channel) : NOT_HELD
@@ -64,6 +64,11 @@ const applicationsHint = (item) =>
 
 // The payments record type's value, as /search?type= and the navigation have it.
 export const PAYMENTS_TYPE = 'payments'
+
+// RA-861: where a payment's page is.
+export const PAYMENTS_PATH = '/payments'
+export const paymentHref = (paymentId) =>
+  `${PAYMENTS_PATH}/${encodeURIComponent(paymentId)}`
 
 /**
  * RA-600: the payments epr-register-enrol-backend has recorded: GOV.UK Pay
@@ -138,6 +143,7 @@ export const PAYMENTS = {
     return [
       {
         text: held(item.paymentReference) ?? item.paymentId,
+        href: paymentHref(item.paymentId),
         hint: method,
         classes: 'app-results__ref-cell'
       },

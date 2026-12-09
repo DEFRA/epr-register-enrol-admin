@@ -67,7 +67,7 @@ const isValid = (schema, value) =>
 
 const found = (records) => ({ ok: true, records })
 
-export const APPLICATIONS = 'accreditation-applications'
+export const APPLICATIONS = 'applications'
 
 const typeOf = (value) => RECORD_TYPES.find((type) => type.value === value)
 

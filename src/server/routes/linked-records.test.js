@@ -103,10 +103,13 @@ const records = () => ({
       { registrationId: '6650f1c2a1b2c3d4e5f60899' }
     )
   ],
-  'accreditation-applications': [
+  applications: [
     row(
       APPLICATION,
-      { applicationReference: APPLICATION_REFERENCE },
+      {
+        applicationType: 'Accreditation',
+        applicationReference: APPLICATION_REFERENCE
+      },
       {
         registrationId: REGISTRATION,
         reExOrganisationId: REEX_ORGANISATION,
@@ -393,10 +396,7 @@ describe('Linked records (RA-755)', () => {
         [WORK_ITEM_ID, `/work-items/${WORK_ITEM_ID}`],
         [OTHER_WORK_ITEM, `/work-items/${OTHER_WORK_ITEM}`],
         [ADD_ORS_WORK_ITEM, `/work-items/${ADD_ORS_WORK_ITEM}`],
-        [
-          APPLICATION_REFERENCE,
-          ojHref('accreditation-applications', APPLICATION)
-        ],
+        [APPLICATION_REFERENCE, ojHref('applications', APPLICATION)],
         [
           APPLICATION_REFERENCE,
           `/accreditation-applications/${APPLICATION_REFERENCE}`
@@ -416,10 +416,7 @@ describe('Linked records (RA-755)', () => {
 
       expect(documentLinksOf($)).toEqual([
         [`ObjectId("${REGISTRATION}")`, ojHref('registrations', REGISTRATION)],
-        [
-          `ObjectId("${APPLICATION}")`,
-          ojHref('accreditation-applications', APPLICATION)
-        ],
+        [`ObjectId("${APPLICATION}")`, ojHref('applications', APPLICATION)],
         [`ObjectId("${SITE}")`, ojHref('overseas-sites', SITE)]
       ])
       expect(documentText($)).toContain(
@@ -710,11 +707,12 @@ describe('Linked records (RA-755)', () => {
     })
   })
 
-  describe('on an Operator journey accreditation application’s page', () => {
-    const PAGE = ojHref('accreditation-applications', APPLICATION)
+  describe('on an Operator journey application’s page', () => {
+    const PAGE = ojHref('applications', APPLICATION)
 
     test('lists its work item, Legacy application, accreditations, registration and organisation, and links its ids', async () => {
-      serveVersioned('accreditation-applications', APPLICATION, {
+      serveVersioned('applications', APPLICATION, {
+        applicationType: 'Accreditation',
         status: 'Approved',
         applicationReference: APPLICATION_REFERENCE,
         registrationId: { $oid: REGISTRATION },
@@ -781,7 +779,8 @@ describe('Linked records (RA-755)', () => {
     })
 
     test('marks a work item management-be does not have, and a Legacy application the backend does not have, "Not found" (AC05)', async () => {
-      serveVersioned('accreditation-applications', APPLICATION, {
+      serveVersioned('applications', APPLICATION, {
+        applicationType: 'Accreditation',
         status: 'Submitted',
         applicationReference: APPLICATION_REFERENCE,
         caseManagementWorkItemId: storedGuid(WORK_ITEM_ID)
@@ -805,7 +804,8 @@ describe('Linked records (RA-755)', () => {
     })
 
     test('says the work item and Legacy application are unavailable, not "Not found", when they cannot be read, and logs it', async () => {
-      serveVersioned('accreditation-applications', APPLICATION, {
+      serveVersioned('applications', APPLICATION, {
+        applicationType: 'Accreditation',
         status: 'Submitted',
         caseManagementWorkItemId: storedGuid(WORK_ITEM_ID)
       })
@@ -831,7 +831,8 @@ describe('Linked records (RA-755)', () => {
     })
 
     test('says None when no overseas site has an interim site it proposed, and Unavailable, with the banner and a log, when they cannot be found', async () => {
-      serveVersioned('accreditation-applications', APPLICATION, {
+      serveVersioned('applications', APPLICATION, {
+        applicationType: 'Accreditation',
         status: 'Submitted'
       })
       const held = records()
@@ -870,7 +871,8 @@ describe('Linked records (RA-755)', () => {
     })
 
     test('says the organisation is unavailable when two organisations have its ReEx id, and logs it', async () => {
-      serveVersioned('accreditation-applications', APPLICATION, {
+      serveVersioned('applications', APPLICATION, {
+        applicationType: 'Accreditation',
         status: 'Submitted',
         reExOrganisationId: REEX_ORGANISATION
       })
@@ -991,7 +993,7 @@ describe('Linked records (RA-755)', () => {
       useLinkedRecords({
         operatorJourney: operatorJourneyBackend({
           ...records(),
-          'accreditation-applications': [],
+          applications: [],
           accreditations: [],
           'overseas-sites': []
         })
@@ -1039,7 +1041,7 @@ describe('Linked records (RA-755)', () => {
       const backend = operatorJourneyBackend()
       useLinkedRecords({
         operatorJourney: (request) =>
-          request.url.includes('/accreditation-applications?')
+          request.url.includes('/operator-journey/applications?')
             ? HttpResponse.json({ code: 'query_timeout' }, { status: 503 })
             : backend(request)
       })
@@ -1052,7 +1054,7 @@ describe('Linked records (RA-755)', () => {
       ])
       // Asked once, for both rows.
       expect(errorLogs(logs)).toEqual([
-        `${BACKEND} GET ${API}/accreditation-applications returned 503`
+        `${BACKEND} GET ${API}/applications returned 503`
       ])
     })
 
@@ -1134,14 +1136,8 @@ describe('Linked records (RA-755)', () => {
       ])
       expect(documentLinksOf($)).toEqual([
         [`ObjectId("${REGISTRATION}")`, ojHref('registrations', REGISTRATION)],
-        [
-          `ObjectId("${APPLICATION}")`,
-          ojHref('accreditation-applications', APPLICATION)
-        ],
-        [
-          `ObjectId("${APPLICATION}")`,
-          ojHref('accreditation-applications', APPLICATION)
-        ]
+        [`ObjectId("${APPLICATION}")`, ojHref('applications', APPLICATION)],
+        [`ObjectId("${APPLICATION}")`, ojHref('applications', APPLICATION)]
       ])
       expect(documentText($)).toContain(
         `"proposedByApplicationId": ObjectId("${missingApplication}") Not found\n`
@@ -1192,7 +1188,7 @@ describe('Linked records (RA-755)', () => {
       expect(documentText($)).toContain('"proposedByApplicationId": null\n')
       expect(
         backend.operatorJourney.filter((request) =>
-          request.url.includes('/accreditation-applications')
+          request.url.includes('/operator-journey/applications')
         )
       ).toHaveLength(0)
     })
@@ -1249,10 +1245,13 @@ describe('Linked records (RA-755)', () => {
         (_v, i) => `6716a3c09e4b2d1f8a5c7f${String(i).padStart(2, '0')}`
       )
       const held = records()
-      held['accreditation-applications'] = ids.map((id, i) =>
+      held['applications'] = ids.map((id, i) =>
         row(
           id,
-          { applicationReference: `AP27EA5005${String(i).padStart(2, '0')}` },
+          {
+            applicationType: 'Accreditation',
+            applicationReference: `AP27EA5005${String(i).padStart(2, '0')}`
+          },
           { reExOrganisationId: REEX_ORGANISATION }
         )
       )
@@ -1448,7 +1447,7 @@ describe('Linked records (RA-755)', () => {
       // logged once, naming the search that failed.
       expect(errorLogs(logs).sort()).toEqual(
         [
-          `${BACKEND} GET ${API}/accreditation-applications returned 502`,
+          `${BACKEND} GET ${API}/applications returned 502`,
           `${BACKEND} GET ${API}/accreditations returned 502`,
           `${BACKEND} GET ${API}/accreditations returned 502`,
           `${BACKEND} GET ${API}/organisations returned 502`,
@@ -1470,7 +1469,7 @@ describe('Linked records (RA-755)', () => {
           .sort()
       ).toEqual(
         [
-          `accreditation-applications q=${APPLICATION}&searchFields=id`,
+          `applications q=${APPLICATION}&searchFields=id`,
           `registrations q=${REGISTRATION}&searchFields=id`,
           `accreditations q=${ACCREDITATION}&searchFields=id`,
           `organisations reExOrganisationId=${REEX_ORGANISATION}`,
@@ -1520,10 +1519,7 @@ describe('Linked records (RA-755)', () => {
         ['Organisation', '500112']
       ])
       expect(panelLinks($)).toEqual([
-        [
-          APPLICATION_REFERENCE,
-          ojHref('accreditation-applications', APPLICATION)
-        ],
+        [APPLICATION_REFERENCE, ojHref('applications', APPLICATION)],
         [
           APPLICATION_REFERENCE,
           `/accreditation-applications/${APPLICATION_REFERENCE}`
@@ -1534,10 +1530,7 @@ describe('Linked records (RA-755)', () => {
       ])
       expect(documentLinksOf($)).toEqual([
         [WORK_ITEM_ID, PAGE],
-        [
-          APPLICATION_REFERENCE,
-          ojHref('accreditation-applications', APPLICATION)
-        ],
+        [APPLICATION_REFERENCE, ojHref('applications', APPLICATION)],
         [REEX_ORGANISATION, ojHref('organisations', ORGANISATION)],
         [REGISTRATION_NUMBER, ojHref('registrations', REGISTRATION)],
         [ACCREDITATION_NUMBER, ojHref('accreditations', ACCREDITATION)],
@@ -1775,10 +1768,7 @@ describe('Linked records (RA-755)', () => {
       ])
       expect(panelLinks($)).toEqual(
         expect.arrayContaining([
-          [
-            APPLICATION_REFERENCE,
-            ojHref('accreditation-applications', APPLICATION)
-          ],
+          [APPLICATION_REFERENCE, ojHref('applications', APPLICATION)],
           [
             APPLICATION_REFERENCE,
             `/accreditation-applications/${APPLICATION_REFERENCE}`

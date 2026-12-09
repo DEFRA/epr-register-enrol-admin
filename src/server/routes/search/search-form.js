@@ -4,6 +4,7 @@ import { searchParams } from '#/server/common/helpers/backend-api/backend-api.js
 import {
   RECORD_TYPES,
   filterOptions,
+  misappliedFilters,
   recordTypeOf,
   tickedValues
 } from '#/server/common/helpers/record-types.js'
@@ -18,6 +19,9 @@ import {
 } from '#/server/common/helpers/search-form.js'
 
 export const SEARCH_PATH = '/search'
+
+// What a filter's value in a search it doesn't apply to is, as a Joi error.
+const NOT_APPLICABLE = 'filter.notApplicable'
 
 const TYPE_MESSAGE = 'Select a record type from the list'
 
@@ -54,8 +58,9 @@ const searchQueryFor = (recordType) =>
 
 /**
  * The query as a search: the record type, then that type's search term,
- * fields, filters and page. Throws Joi's error, every problem in it, for
- * the page to show.
+ * fields, filters and page, and no filter with a value in a search it
+ * doesn't apply to (RA-824 AC03). Throws Joi's error, every problem in it,
+ * for the page to show.
  *
  * @param {Record<string, unknown>} query
  */
@@ -71,6 +76,19 @@ export function searchQuery(query) {
   )
   if (search.error) {
     throw search.error
+  }
+  const misapplied = misappliedFilters(recordTypeOf(value.type), search.value)
+  if (misapplied.length) {
+    throw new Joi.ValidationError(
+      'A filter does not apply to this search',
+      misapplied.map(({ name, notApplicable }) => ({
+        message: notApplicable,
+        path: [name],
+        type: NOT_APPLICABLE,
+        context: { key: name, label: name }
+      })),
+      query
+    )
   }
   return search.value
 }
@@ -100,7 +118,17 @@ export function searchErrors(validationError, recordType) {
         page: 'Page must be a whole number, 1 or more'
       })
     },
-    messagesByType: { 'type:string.base': TYPE_MESSAGE },
+    messagesByType: {
+      'type:string.base': TYPE_MESSAGE,
+      ...Object.fromEntries(
+        filters
+          .filter(({ appliesTo }) => appliesTo)
+          .map(({ name, notApplicable }) => [
+            `${name}:${NOT_APPLICABLE}`,
+            notApplicable
+          ])
+      )
+    },
     targets: {
       type: '#type',
       q: '#q',
@@ -133,12 +161,23 @@ export const formFromRawQuery = (query, recordType) => ({
 /**
  * The URL of a search of a record type: its type, unless it is the Legacy
  * one a URL with no type means, then its term, fields, filters and page.
+ * A filter that doesn't apply to the search is left out, so a link never
+ * leads to a search in error: removing the Accreditation application type's
+ * tag removes the accreditation year with it (RA-824 AC03).
  *
  * @param {import('#/server/common/helpers/record-types.js').RecordType} recordType
  * @param {{ page?: number } & Record<string, unknown>} criteria
  */
 export function searchHref(recordType, { page, ...criteria }) {
-  const params = searchParams(recordType, criteria)
+  const misapplied = new Set(
+    misappliedFilters(recordType, criteria).map(({ name }) => name)
+  )
+  const params = searchParams(
+    recordType,
+    Object.fromEntries(
+      Object.entries(criteria).filter(([name]) => !misapplied.has(name))
+    )
+  )
   return pageHref(
     SEARCH_PATH,
     recordType.inUrl

@@ -344,7 +344,7 @@ export function storedOrganisation(overrides = {}) {
  */
 export const OPERATOR_JOURNEY_LINK_FILTERS = {
   accreditations: ['registrationId', 'applicationId', 'overseasSiteId'],
-  'accreditation-applications': [
+  applications: [
     'registrationId',
     'reExOrganisationId',
     'caseManagementWorkItemId'

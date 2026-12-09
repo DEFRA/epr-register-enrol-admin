@@ -62,6 +62,34 @@ export async function getLegacyAccreditationApplication(reference, logger) {
   return result.ok ? { ok: true, application: result.body } : result
 }
 
+// A stored payment: an object with its paymentId, whatever else it holds.
+const paymentSchema = Joi.object({ paymentId: Joi.string().required() })
+  .unknown(true)
+  .required()
+
+/**
+ * Read one payment, exactly as stored (`GET /admin/payments/{paymentId}`,
+ * RA-861). The document is relaxed extended JSON and can hold personal data,
+ * such as the name of the regulator who recorded an offline payment: never
+ * log it.
+ *
+ * @param {string} paymentId
+ * @param {import('pino').Logger} logger the request's logger, for failures
+ * @returns {Promise<{ ok: true, payment: object } | { ok: false, notFound?: true }>}
+ */
+export async function getPayment(paymentId, logger) {
+  const result = await signedGet(
+    `/admin/payments/${encodeURIComponent(paymentId)}`,
+    logger,
+    {
+      logPath: '/admin/payments/{paymentId}',
+      schema: paymentSchema,
+      isNotFound: (problem) => problem.error?.code === 'payment_not_found'
+    }
+  )
+  return result.ok ? { ok: true, payment: result.body } : result
+}
+
 // One of the Legacy ApplicationStatus values, and nothing else.
 const legacyStatus = Joi.string()
   .valid(...STATUSES.map(({ value }) => value))

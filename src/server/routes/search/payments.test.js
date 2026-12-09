@@ -108,6 +108,26 @@ describe('Searching payments', () => {
     expect($('h1').text()).toBe('Search payments')
   })
 
+  test("each payment's reference links to its page, or its ID when it has no reference (RA-861 AC01)", async () => {
+    useFakeOperatorJourney(API, () =>
+      resultsPage([
+        payment(),
+        payment({ paymentId: 'no-ref', paymentReference: null })
+      ])
+    )
+
+    const { $ } = await get('/search?type=payments')
+
+    expect(
+      $('[data-testid="record-link"]')
+        .map((_i, a) => [[$(a).text(), $(a).attr('href')]])
+        .get()
+    ).toEqual([
+      ['PR/PK/EXP/50025', '/payments/fab74f0c-1617-4c7d-8a5e-34599d617603'],
+      ['no-ref', '/payments/no-ref']
+    ])
+  })
+
   test('lists each payment with its status, amount, applications and organisation, with the most recent first hint', async () => {
     useFakeOperatorJourney(API, () =>
       resultsPage([

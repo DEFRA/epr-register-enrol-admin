@@ -74,6 +74,8 @@ const PERSONAL_FIELDS = new Set(
     'uploadedBy',
     'recyclingOperationsUpdatedBy',
     'spotCheckConfirmedBy',
+    // RA-861: the regulator who recorded an offline payment.
+    'recordedByName',
     // admin-api.yaml:1561 and :1225: an organisation's name, which can be a
     // sole trader's (and a partnership's partners', under `partnership`).
     // Masked wherever it is, so a new one is hidden until it is cleared. A

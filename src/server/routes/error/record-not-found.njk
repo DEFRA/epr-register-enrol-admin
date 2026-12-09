@@ -7,5 +7,5 @@
   <p class="govuk-body" data-testid="not-found">
     {{- message }}{% if id %} <span class="app-details__reference">{{ id }}</span>.{% endif -%}
   </p>
-  <p class="govuk-body">Check {{ check }}, or <a class="govuk-link" href="/search">search for {{ searchFor }}</a>.</p>
+  <p class="govuk-body">Check {{ check }}, or <a class="govuk-link" href="{{ searchHref or '/search' }}">search for {{ searchFor }}</a>.</p>
 {% endblock %}

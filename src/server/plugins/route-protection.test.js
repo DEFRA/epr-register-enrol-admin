@@ -134,6 +134,10 @@ describe('Every route', () => {
         `/admin/operator-journey/organisations/${ORGANISATION_ID}`,
         () => HttpResponse.json(storedOrganisation())
       )
+      // RA-861: a payment with no submission reference, so no attempts search.
+      useFakeOperatorJourney('/admin/payments/:paymentId', () =>
+        HttpResponse.json({ paymentId: 'placeholder', method: 'Offline' })
+      )
       useFakeCaseManagement()
       useFakeWorkItem()
       const { cookie } = await signIn(server, useFakeEntra(), supportUser)

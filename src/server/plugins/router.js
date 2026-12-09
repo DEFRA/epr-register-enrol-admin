@@ -4,6 +4,7 @@ import { home } from '../routes/home/index.js'
 import { search } from '../routes/search/index.js'
 import { operatorJourney } from '../routes/operator-journey/index.js'
 import { workItems } from '../routes/work-items/index.js'
+import { payments } from '../routes/payments/index.js'
 import { accreditationApplications } from '../routes/accreditation-applications/index.js'
 import { authRoutes } from '../routes/auth/index.js'
 import { health } from '../routes/health/index.js'
@@ -29,7 +30,8 @@ export const router = {
         search,
         accreditationApplications,
         operatorJourney,
-        workItems
+        workItems,
+        payments
       ])
 
       // Static assets

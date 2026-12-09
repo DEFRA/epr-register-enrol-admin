@@ -1,0 +1,152 @@
+{% extends 'layouts/page.njk' %}
+
+{% from "partials/unavailable/macros.njk" import unavailableBanner %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "partials/copy/macros.njk" import copyButton, copyIcon %}
+{% from "partials/linked-records/macros.njk" import documentLine %}
+
+{# RA-861: every value as stored, blank when the payment holds none. #}
+{% macro detailRows(rows) %}
+  {% for row in rows %}
+    <div class="app-details__item">
+      <dt class="govuk-heading-s govuk-!-margin-bottom-1">{{ row.key }}</dt>
+      <dd class="govuk-body govuk-!-margin-bottom-0 govuk-!-margin-left-0">
+        {%- if row.value -%}
+          <span{% if row.reference %} class="app-details__reference"{% endif %}>{{ row.value }}</span>
+          {%- if row.reference %} {{ copyButton(row.value, row.key) }}{% endif -%}
+        {%- else -%}
+          <span class="govuk-visually-hidden">Not held</span>
+        {%- endif -%}
+      </dd>
+    </div>
+  {% endfor %}
+{% endmacro %}
+
+{% block content %}
+  {% if unavailable.length %}
+    {{ unavailableBanner(unavailable) }}
+  {% endif %}
+
+  <p class="govuk-visually-hidden" aria-live="polite" data-copy-status></p>
+
+  <div class="app-record-heading">
+    {% if caption %}<span class="govuk-caption-l" data-testid="record-caption">{{ caption }}</span>{% endif %}
+    <h1 class="govuk-heading-l app-record__heading">{{ heading }}</h1>
+    {% if details %}
+      <button type="button" class="app-copy app-copy--link govuk-link" data-copy-page-link data-testid="copy-link" hidden>
+        {{ copyIcon() }}
+        Copy link to this page
+      </button>
+    {% endif %}
+  </div>
+
+  {% if details %}
+    <section class="app-panel app-panel--details" data-testid="payment-details" aria-label="Payment details">
+      <dl class="app-details">
+        <div class="app-details__item">
+          <dt class="govuk-heading-s govuk-!-margin-bottom-1">Status</dt>
+          <dd class="govuk-!-margin-left-0">{{ govukTag(details.status) }}</dd>
+        </div>
+        {{ detailRows(details.rows) }}
+      </dl>
+    </section>
+
+    {# GOV.UK Tabs, written out rather than through govukTabs: the macro
+       re-indents each panel's HTML, which would shift the document's lines
+       in its <pre>. #}
+    <div class="govuk-tabs" data-module="govuk-tabs" data-testid="payment-tabs">
+      <h2 class="govuk-tabs__title">Contents</h2>
+      <ul class="govuk-tabs__list">
+        <li class="govuk-tabs__list-item govuk-tabs__list-item--selected">
+          <a class="govuk-tabs__tab" href="#stored-document">Stored document</a>
+        </li>
+        <li class="govuk-tabs__list-item">
+          <a class="govuk-tabs__tab" href="#applications">Applications ({{ applications.length }})</a>
+        </li>
+        <li class="govuk-tabs__list-item">
+          <a class="govuk-tabs__tab" href="#payment-attempts">Payment attempts{% if attempts %} ({{ attempts.length }}){% endif %}</a>
+        </li>
+        <li class="govuk-tabs__list-item">
+          <a class="govuk-tabs__tab" href="#gov-pay">GOV.PAY</a>
+        </li>
+      </ul>
+
+      <div class="govuk-tabs__panel" id="stored-document">
+        <h2 class="govuk-heading-m">Stored document</h2>
+        <p class="govuk-body-s">The payment as stored, with its full history. Personal data, such as names, is masked.</p>
+        <pre class="app-document" data-testid="document" tabindex="0"><code>
+          {%- for line in lines -%}
+            {{ documentLine(line) }}
+          {%- endfor -%}
+        </code></pre>
+      </div>
+
+      <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="applications">
+        <h2 class="govuk-heading-m">Applications</h2>
+        <table class="govuk-table" data-testid="applications">
+          <thead class="govuk-table__head">
+            <tr class="govuk-table__row">
+              <th scope="col" class="govuk-table__header">Application</th>
+              <th scope="col" class="govuk-table__header">Charge</th>
+              <th scope="col" class="govuk-table__header">Case</th>
+            </tr>
+          </thead>
+          <tbody class="govuk-table__body">
+            {% for application in applications %}
+              <tr class="govuk-table__row">
+                <td class="govuk-table__cell">
+                  {%- if application.href -%}
+                    <a class="govuk-link app-details__reference" href="{{ application.href }}" data-testid="application-link">{{ application.reference }}</a>
+                  {%- else -%}
+                    <span class="app-details__reference">{{ application.reference }}</span>
+                  {%- endif -%}
+                  {%- if application.label %}
+                    <span class="govuk-hint govuk-!-display-block govuk-!-margin-bottom-0">{{ application.label }}</span>
+                  {%- endif -%}
+                </td>
+                <td class="govuk-table__cell">{{ application.charge }}</td>
+                <td class="govuk-table__cell">
+                  {%- if application.workItemHref -%}
+                    <a class="govuk-link app-details__reference" href="{{ application.workItemHref }}" data-testid="case-link">{{ application.workItemId }}</a>
+                  {%- endif -%}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="payment-attempts">
+        <h2 class="govuk-heading-m">Payment attempts</h2>
+        {% if not attempts %}
+          <p class="govuk-body" data-testid="attempts-unavailable">This payment's other attempts are unavailable right now.</p>
+        {% else %}
+        <p class="govuk-body-s">Every payment for this submission, newest first.</p>
+        <ol class="app-timeline" data-testid="attempts">
+          {% for attempt in attempts %}
+            <li class="app-timeline__item">
+              <p class="app-timeline__title">
+                {%- if attempt.href -%}
+                  <a class="govuk-link" href="{{ attempt.href }}" data-testid="attempt-link">Attempt {{ attempt.attempt }}</a>
+                {%- else -%}
+                  <span aria-current="page">Attempt {{ attempt.attempt }}</span>
+                {%- endif %}
+                {{ govukTag(attempt.status) }}
+              </p>
+              <p class="app-timeline__meta">{{ attempt.meta }}</p>
+              {% if attempt.detail %}<p class="app-timeline__body">{{ attempt.detail }}</p>{% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+        {% endif %}
+      </div>
+
+      <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="gov-pay">
+        <h2 class="govuk-heading-m">GOV.PAY</h2>
+        <dl class="app-details" data-testid="gov-pay">
+          {{ detailRows(govPay) }}
+        </dl>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

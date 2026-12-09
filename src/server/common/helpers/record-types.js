@@ -70,6 +70,10 @@ const MATERIALS = [
  * @property {RegExp} [shown] which values from the URL to offer too, when not every valid one
  * @property {string} [unavailable] what the banner says when the values to offer can't be had
  * @property {string} [any] for a filter of one value (radios), the choice that is no filter
+ * @property {(criteria: Record<string, unknown>) => boolean} [appliesTo] for a filter that applies to some
+ *   searches of its type only, whether it applies to this one: it is offered only then, and a value for it
+ *   in any other search is an error, never silently left out
+ * @property {string} [notApplicable] that error's message
  */
 
 // A year to filter on, from 2000: one rule for every year filter, so they
@@ -97,11 +101,97 @@ const yearFilter = (heading) => ({
   offered: offeredYears
 })
 
+/**
+ * The Operator journey application types (RA-824 AC02), under the names
+ * epr-register-enrol-backend stores and filters them by (`ApplicationType`),
+ * with the labels AC02 gives them.
+ */
+export const APPLICATION_TYPES = [
+  option('Accreditation'),
+  option('OrsChange', 'ORS change'),
+  option('TonnageChange', 'Tonnage change'),
+  option('NewRegistration', 'New registration'),
+  option('AnnualCharge', 'Annual charge')
+]
+
+const applicationTypeFilter = {
+  name: 'applicationType',
+  heading: 'Application type',
+  options: APPLICATION_TYPES
+}
+
+// RA-824 AC03: an application's accreditation year is in its accreditation
+// details, which only an Accreditation application has. So the year filter
+// is offered only when Accreditation is the only application type ticked
+// (none ticked is every type), and a year with any other choice is an error
+// rather than a search that silently leaves out the other types (AC03: the
+// search never silently drops records). The backend refuses the same search.
+const accreditationYearFilter = {
+  ...yearFilter('Accreditation year'),
+  appliesTo: ({ applicationType: types }) =>
+    types.length === 1 && types[0] === 'Accreditation',
+  notApplicable:
+    'Select only Accreditation as the application type, or remove the accreditation year'
+}
+
+/**
+ * Whether a filter is offered on a search: always, unless it applies to some
+ * searches only and not this one, when it is offered only while the search
+ * still has a value for it, so the form shows the value that is in error and
+ * the user can remove it.
+ *
+ * @param {Filter} filter
+ * @param {Record<string, unknown>} criteria the search, or the form as sent
+ */
+export const isOffered = (filter, criteria) =>
+  !filter.appliesTo ||
+  filter.appliesTo(criteria) ||
+  tickedValues(filter, criteria[filter.name]).length > 0
+
+/**
+ * The filters with a value in a search they don't apply to.
+ *
+ * @param {RecordType} recordType
+ * @param {Record<string, unknown>} criteria the search, as validated
+ * @returns {Filter[]}
+ */
+export const misappliedFilters = (recordType, criteria) =>
+  recordType.filters.filter(
+    (filter) =>
+      filter.appliesTo &&
+      tickedValues(filter, criteria[filter.name]).length > 0 &&
+      !filter.appliesTo(criteria)
+  )
+
 const nationFilter = { name: 'nation', heading: 'Nation', options: NATIONS }
+
 const materialFilter = {
   name: 'material',
   heading: 'Material',
   options: MATERIALS
+}
+
+// RA-824 AC03: an application's material and nation are its registration's,
+// and the search never silently drops records. So the applications search's
+// material and nation each offer one more choice, Not known: the
+// applications with no current
+// registration and, for nation, those whose registration has no nation,
+// which no real material or nation finds. Ticked with real values, it finds
+// those too, as any filter's values do (RA-753 AC07). Only the applications
+// search takes it.
+const NOT_KNOWN = 'NotKnown'
+
+const applicationMaterialFilter = {
+  ...materialFilter,
+  options: [...MATERIALS, option(NOT_KNOWN, 'Not known (no registration)')]
+}
+
+const applicationNationFilter = {
+  ...nationFilter,
+  options: [
+    ...NATIONS,
+    option(NOT_KNOWN, 'Not known (no registration or no nation)')
+  ]
 }
 
 /**
@@ -110,6 +200,7 @@ const materialFilter = {
  * @property {string} text its name in the record type choice
  * @property {boolean} inUrl whether its links name it (the Legacy type is what a URL with no type means, so its links don't)
  * @property {{ heading: string, field?: string }} [reference] an Operator journey type's own reference: what it is called, and its search row's field (none for a migration conflict, whose row is its own)
+ * @property {Filter} [subtype] the filter of an Operator journey type whose records are of several kinds (an application's type, RA-824): its search row's field of the same name is shown in a column of the same heading
  * @property {string} title the page's title and heading for it
  * @property {{ one: string, many: string }} noun what one and many of it are called
  * @property {{ one: string, many: string }} counted what the "Showing" line counts
@@ -236,7 +327,7 @@ const LEGACY = {
 // (the backend's types allow it, and seeding copies an ORS ID unchecked):
 // that is a value not held, shown as for null, not a reason to fail every
 // row of the search.
-function itemSchema({ statuses, reference }) {
+function itemSchema({ statuses, reference, subtype }) {
   return Joi.object({
     id: Joi.string().required(),
     organisation: Joi.object({
@@ -252,10 +343,38 @@ function itemSchema({ statuses, reference }) {
       // as stored and logged, not refused (see statusCell).
       status: Joi.string().required()
     }),
+    ...(subtype && {
+      // Any value the backend stores: one this page doesn't know is shown
+      // as stored and logged, as a status is (see subtypeText).
+      [subtype.name]: Joi.string().required()
+    }),
     ...(!reference.field.includes('.') && {
       [reference.field]: Joi.string().allow(null, '').required()
     })
   }).unknown(true)
+}
+
+/**
+ * A record's kind, in words: an application's type (RA-824), by its label,
+ * or, for one the page doesn't know, as stored, logged at Error with the
+ * record type and ID so it is noticed, as statusCell does for a status.
+ *
+ * @param {RecordType} type an Operator journey type with a subtype
+ * @param {{ id: string } & Record<string, string>} item its search row, or its record's id and stored value
+ * @param {import('pino').Logger} logger
+ * @returns {string}
+ */
+export function subtypeText(type, item, logger) {
+  const { name, heading, options } = type.subtype
+  const known = options.find(({ value }) => value === item[name])
+  if (known) {
+    return known.text
+  }
+  logger.error(
+    { record: { type: type.value, id: item.id }, [name]: item[name] },
+    `epr-register-enrol-backend GET ${type.path} returned an ${heading.toLowerCase()} this page does not know`
+  )
+  return item[name]
 }
 
 const fieldOf = (item, field) =>
@@ -280,13 +399,15 @@ export const recordLink = (type, item) => ({
 // (AC09, AC10) is its reference, or its ID when it has none yet (as the
 // backend's contract says), linking to its record page, its status, its
 // organisation's name (masked, Tom's decision for AC14) and number, and when
-// it last changed. Nothing else from the item reaches the page.
+// it last changed, with, for a type of several kinds, its kind after its
+// reference (RA-824 AC05). Nothing else from the item reaches the page.
 function operatorJourneyType({
   noun,
   searchFields: fields,
   filters,
   statuses,
   reference,
+  subtype,
   ...rest
 }) {
   const type = {
@@ -294,6 +415,7 @@ function operatorJourneyType({
     inUrl: true,
     statuses,
     reference,
+    subtype,
     title: `Search Operator journey ${noun.many}`,
     noun,
     counted: noun,
@@ -310,16 +432,18 @@ function operatorJourneyType({
     ),
     columns: [
       reference.heading,
+      ...(subtype ? [subtype.heading] : []),
       ...(statuses ? ['Status'] : []),
       'Organisation',
       'Last changed'
     ],
-    itemSchema: itemSchema({ statuses, reference })
+    itemSchema: itemSchema({ statuses, reference, subtype })
   }
   type.row = (item, logger) => {
     const updated = ukDateTime(item.updatedAt)
     return [
       { ...recordLink(type, item), classes: 'app-results__ref-cell' },
+      ...(subtype ? [{ text: subtypeText(type, item, logger) }] : []),
       // Every type with statuses has a Status column, so a cell for each row.
       ...(statuses ? [statusCell(type, item, logger)] : []),
       {
@@ -338,6 +462,14 @@ function operatorJourneyType({
   }
   return type
 }
+
+/**
+ * What the Operator journey applications type was called before RA-824
+ * widened it from Accreditation applications to every application type. Its
+ * search and record page links redirect to the type's own, so links shared
+ * before the rename keep working (RA-753 AC13, which RA-824 keeps).
+ */
+export const FORMER_APPLICATIONS_TYPE = 'accreditation-applications'
 
 /** @type {RecordType[]} */
 export const RECORD_TYPES = [
@@ -378,35 +510,42 @@ export const RECORD_TYPES = [
       }
     ]
   }),
-  operatorJourneyType({
-    value: 'accreditation-applications',
-    text: 'Operator journey: accreditation applications',
-    noun: {
-      one: 'accreditation application',
-      many: 'accreditation applications'
-    },
-    path: '/admin/operator-journey/accreditation-applications',
-    reference: {
-      heading: 'Application reference',
-      field: 'applicationReference'
-    },
-    // The same ApplicationStatus values as Legacy, shown the same way.
-    statuses: APPLICATION_STATUSES,
-    searchFields: searchFields(
-      'id',
-      'applicationReference',
-      'accreditationNumber',
-      'registrationNumber',
-      'organisationNumber',
-      'organisationName'
-    ),
-    filters: [
-      STATUS,
-      yearFilter('Accreditation year'),
-      materialFilter,
-      nationFilter
-    ]
-  }),
+  // Every application type (RA-824), each found as its current version.
+  {
+    ...operatorJourneyType({
+      value: 'applications',
+      text: 'Operator journey: applications',
+      noun: { one: 'application', many: 'applications' },
+      path: '/admin/operator-journey/applications',
+      reference: {
+        heading: 'Application reference',
+        field: 'applicationReference'
+      },
+      subtype: applicationTypeFilter,
+      // Every application type stores the one ApplicationStatus, the same
+      // values as Legacy, shown the same way.
+      statuses: APPLICATION_STATUSES,
+      searchFields: searchFields(
+        'id',
+        'applicationReference',
+        'accreditationNumber',
+        'registrationNumber',
+        'organisationNumber',
+        'organisationName'
+      ),
+      filters: [
+        applicationTypeFilter,
+        STATUS,
+        accreditationYearFilter,
+        applicationMaterialFilter,
+        applicationNationFilter
+      ]
+    }),
+    // Recorded under the name it had before RA-824 widened it, so a search of
+    // the audit log for that name still finds every search of it. Its
+    // criteria say which application types were ticked.
+    auditAction: `search-operator-journey-${FORMER_APPLICATIONS_TYPE}`
+  },
   operatorJourneyType({
     value: 'registrations',
     text: 'Operator journey: registrations',

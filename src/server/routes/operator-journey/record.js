@@ -2,7 +2,7 @@ import Joi from 'joi'
 
 import { nationName } from '#/server/common/helpers/legacy-application.js'
 import { kindText } from '#/server/common/helpers/migration-conflict-record-type.js'
-import { held } from '#/server/common/helpers/record-types.js'
+import { held, subtypeText } from '#/server/common/helpers/record-types.js'
 import { ukDateTimeText } from '#/server/common/helpers/uk-date-time.js'
 
 /**
@@ -72,7 +72,8 @@ const registrationNumberLookup = (id) => ({
  * @property {import('joi').Schema} schema what a stored document of the type must hold besides its `_id`
  * @property {string} reference the document's field holding its own reference, the first core detail and the page's heading, under the type's reference heading
  * @property {(value: string, id: string, logger: import('pino').Logger, endpoint: string) => string} [referenceText] the reference in words, when it is stored as a code; `endpoint` is the backend path the document came from, for its logs
- * @property {(document: object) => Detail[]} details the type's other details, from the current version's document
+ * @property {(document: object, record: { type: import('#/server/common/helpers/record-types.js').RecordType, id: string, logger: import('pino').Logger }) => Detail[]} details
+ *   the type's other details, from the current version's document
  * @property {{ key: string, type: string, field: string, id: (document: object) => string | undefined }[]} lookups
  *   details only another record holds: its name, the record type to ask, the field of its search row that holds it, and the id of the record in the document
  */
@@ -94,20 +95,31 @@ export const RECORD_PAGES = {
       registrationNumberLookup((document) => document.registrationId.$oid),
       {
         key: 'Application reference',
-        type: 'accreditation-applications',
+        type: 'applications',
         field: 'applicationReference',
         id: (document) => document.applicationId?.$oid
       }
     ]
   },
-  'accreditation-applications': {
+  // Any application type (RA-824), its type shown as the search shows it.
+  applications: {
     versioned: true,
     schema: versionedDocument({
+      applicationType: Joi.string().required(),
       registrationId: objectId,
       applicationReference: blankable
     }),
     reference: 'applicationReference',
-    details: () => [],
+    details: (document, { type, id, logger }) => [
+      {
+        key: type.subtype.heading,
+        value: subtypeText(
+          type,
+          { id, applicationType: document.applicationType },
+          logger
+        )
+      }
+    ],
     lookups: [
       registrationNumberLookup((document) => document.registrationId?.$oid)
     ]

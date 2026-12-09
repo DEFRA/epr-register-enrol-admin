@@ -18,6 +18,7 @@ import {
 import { OPERATOR_JOURNEY_LINKS } from '#/server/common/helpers/linked-record-pages.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import {
+  FORMER_APPLICATIONS_TYPE,
   RECORD_TYPES,
   held,
   operatorJourneyRecordHref,
@@ -159,7 +160,7 @@ async function coreDetails(record, resolve, logger) {
     },
     ...identityDetails(record, logger),
     ...page
-      .details(document)
+      .details(document, { type, id: record.recordId, logger })
       .map((detail) => ({ ...detail, value: held(detail.value) })),
     ...others
   ]
@@ -345,6 +346,15 @@ export const operatorJourney = {
             query: recordQuery,
             failAction(request, h, error) {
               const { recordType, recordId } = request.params
+              // The record type RA-824 renamed: the same record, at its
+              // type's own address, so shared links keep working (RA-753 AC13).
+              if (recordType === FORMER_APPLICATIONS_TYPE) {
+                return h
+                  .redirect(
+                    `/operator-journey/applications/${encodeURIComponent(recordId)}${request.url.search}`
+                  )
+                  .takeover()
+              }
               // A version that couldn't be one is a missing version of a
               // record that may well exist.
               const source = error.output.payload.validation?.source

@@ -61,9 +61,15 @@ const records = {
   registrations: [
     row(REGISTRATION, { registrationNumber: 'R25ER5001120018PL' })
   ],
-  'accreditation-applications': [
-    row(KEPT, { applicationReference: 'AP27EA500500ABPL' }),
-    row(NOT_KEPT, { applicationReference: 'AP27EA500500ACPL' })
+  applications: [
+    row(KEPT, {
+      applicationReference: 'AP27EA500500ABPL',
+      applicationType: 'Accreditation'
+    }),
+    row(NOT_KEPT, {
+      applicationReference: 'AP27EA500500ACPL',
+      applicationType: 'Accreditation'
+    })
   ]
 }
 const byId = (request) => {
@@ -252,15 +258,9 @@ describe('Viewing a migration conflict', () => {
           'R25ER5001120018PL',
           `/operator-journey/registrations/${REGISTRATION}`
         ],
-        [
-          'AP27EA500500ABPL',
-          `/operator-journey/accreditation-applications/${KEPT}`
-        ],
+        ['AP27EA500500ABPL', `/operator-journey/applications/${KEPT}`],
         ['AP27EA500500ABPL', '/accreditation-applications/AP27EA500500ABPL'],
-        [
-          'AP27EA500500ACPL',
-          `/operator-journey/accreditation-applications/${NOT_KEPT}`
-        ],
+        ['AP27EA500500ACPL', `/operator-journey/applications/${NOT_KEPT}`],
         ['AP27EA500500ACPL', '/accreditation-applications/AP27EA500500ACPL']
       ])
       // The ids in the document link to the same pages.
@@ -269,13 +269,10 @@ describe('Viewing a migration conflict', () => {
           `ObjectId("${REGISTRATION}")`,
           `/operator-journey/registrations/${REGISTRATION}`
         ],
-        [
-          `ObjectId("${KEPT}")`,
-          `/operator-journey/accreditation-applications/${KEPT}`
-        ],
+        [`ObjectId("${KEPT}")`, `/operator-journey/applications/${KEPT}`],
         [
           `ObjectId("${NOT_KEPT}")`,
-          `/operator-journey/accreditation-applications/${NOT_KEPT}`
+          `/operator-journey/applications/${NOT_KEPT}`
         ]
       ])
       expect(text($, '[data-testid="document"] .app-document__not-found')).toBe(
@@ -302,8 +299,7 @@ describe('Viewing a migration conflict', () => {
       // The document still links every id it holds.
       expect(
         linksIn($, '[data-testid="document"]').filter(
-          ([, href]) =>
-            href === `/operator-journey/accreditation-applications/${KEPT}`
+          ([, href]) => href === `/operator-journey/applications/${KEPT}`
         )
       ).toHaveLength(2)
     })

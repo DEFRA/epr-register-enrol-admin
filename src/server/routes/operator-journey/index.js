@@ -242,7 +242,9 @@ async function readVersioned({ type, page, recordId, wanted }, logger) {
 // links the ids it names (AC04).
 async function recordPage({ type, page, recordId, record }, context) {
   const { logger } = context
-  const documents = record.documents.map((stored) => maskPersonalData(stored))
+  const documents = record.documents.map((stored) =>
+    maskPersonalData(stored, { organisation: page.organisation })
+  )
   const [document] = documents
   const shown = documents.at(-1)
   const { versionList, shownVersion } = record

@@ -808,7 +808,6 @@ describe('Viewing an Operator journey record', () => {
       'mary.clarke@example.com',
       'Sam Support',
       'Pat Lee',
-      'Harbourside Plastics',
       'Jo Bloggs',
       'jo.bloggs@example.com',
       'Ann Lee',
@@ -860,7 +859,7 @@ describe('Viewing an Operator journey record', () => {
       }
     )
 
-    test('is masked in an organisation’s name, contacts, users and partners', async () => {
+    test('is masked in an organisation’s trading name, contacts, users and partners, but its own name is shown in full', async () => {
       useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
         HttpResponse.json(storedOrganisation())
       )
@@ -873,7 +872,7 @@ describe('Viewing an Operator journey record', () => {
         expect(response.payload).not.toContain(value)
       }
       const document = text($, '[data-testid="document"]')
-      expect(document).toContain('"name": "H********** P******* L**"')
+      expect(document).toContain('"name": "Harbourside Plastics Ltd"')
       expect(document).toContain('"tradingName": "H**********"')
       expect(document).toContain('"name": "P** L**"')
     })
@@ -1001,12 +1000,13 @@ describe('Viewing an Operator journey record', () => {
       }
     )
 
-    test('is masked in an organisation’s address, postcode, contacts and users, roles included (AC11)', async () => {
+    test('is masked in an organisation’s own address, postcode, contacts and users, roles included (AC11), but its registered office address is shown in full', async () => {
       useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
         HttpResponse.json(
           storedOrganisation({
             registeredAddress: { line1: '2 Quay Side', postcode: 'BS1 4AA' },
             formattedRegisteredAddress: '2 Quay Side, Bristol BS1 4AA',
+            address: { line1: '9 Mill Lane', postcode: 'HX7 8AA' },
             managementContactDetails: { phone: '01632 960004' },
             users: [
               { contactId: 'c-1', fullName: 'Ann Lee', roles: ['Approver'] }
@@ -1019,11 +1019,14 @@ describe('Viewing an Operator journey record', () => {
         `/operator-journey/organisations/${ORGANISATION}`
       )
 
+      expect(text($, '[data-testid="document-intro"]')).toBe(
+        'The document as stored. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not.'
+      )
       const document = text($, '[data-testid="document"]')
       for (const value of [
-        '"line1": "2 Q*** S***"',
-        '"postcode": "B** 4**"',
-        '"formattedRegisteredAddress": "2 Q*** S***, B****** B** 4**"',
+        '"registeredAddress": { "line1": "2 Quay Side", "postcode": "BS1 4AA" }',
+        '"formattedRegisteredAddress": "2 Quay Side, Bristol BS1 4AA"',
+        '"address": { "line1": "9 M*** L***", "postcode": "H** 8**" }',
         '"phone": "0**** 9*****"',
         '"contactId": "c**"',
         '"roles": [ "A*******" ]'
@@ -1031,8 +1034,8 @@ describe('Viewing an Operator journey record', () => {
         expect(document).toContain(value)
       }
       for (const value of [
-        'Quay Side',
-        'BS1 4AA',
+        'Mill Lane',
+        'HX7 8AA',
         '01632 960004',
         'Approver'
       ]) {

@@ -13,6 +13,17 @@
  * AC08, PO decision; routes/operator-journey/index.js). It is masked here as
  * everywhere else.
  *
+ * Company data on Companies House, a public record, is not personal
+ * information, so it is not masked, on purpose, though the contract flags it
+ * (Tom's decision, reversing RA-753's for organisation names): the
+ * organisation's name (`organisationName` in any document, and an
+ * organisation's own `name`, see ORGANISATION_NAME below) and its registered
+ * office address and postcode (COMPANIES_HOUSE_ADDRESS_FIELDS below). A
+ * section masked whole (an Operator journey application's `details`) stays
+ * masked, company data included. People's names stay masked, even those
+ * Companies House publishes (a partner's name under an organisation's
+ * `partnership`, a director's), and so does an organisation's `tradingName`.
+ *
  * A personal field's value is masked whole: a string, or every string under
  * an object or array, keeping the keys and shape so support staff can see
  * what is held. An email address is masked wherever it is.
@@ -31,16 +42,13 @@
 // (work-items/regulator-view/repeated-address-parts.js).
 const ADDRESS_FIELDS = [
   // StoredPostalAddress (:1439) and the fields that hold one (:1533
-  // registration, :1547 overseas site, :1563 and :1565 organisation).
+  // registration, :1547 overseas site, :1565 organisation: ReEx's general
+  // company address, not its registered office).
   'address',
-  'registeredAddress',
   'noticeAddress',
   'formattedAddress', // :1548
-  'formattedRegisteredAddress', // :1564
-  // Legacy accreditation application (:1657, :1661, :1665).
+  // Legacy accreditation application (:1657).
   'siteAddress',
-  'companyRegisterAddressPostcode',
-  'companyRegisteredAddress',
   // A case management work item's site, as management-be sends it: a
   // re-accreditation's postcode beside its flat siteAddress, and an overseas
   // or interim site's structured parts. The country is not personal: it
@@ -60,11 +68,9 @@ const ADDRESS_FIELD_SET = new Set(
 const PERSONAL_FIELDS = new Set(
   [
     // A person's name (RA-750, RA-752 AC10: work items name their caseworkers
-    // and operators). organisationName can be a sole trader's own name
-    // (RA-753, Tom's decision; admin-api.yaml:1639 for Legacy).
+    // and operators).
     'fullName',
     'contactName',
-    'organisationName',
     'assignedToName',
     'createdByName',
     'assigneeName',
@@ -76,10 +82,10 @@ const PERSONAL_FIELDS = new Set(
     'spotCheckConfirmedBy',
     // RA-861: the regulator who recorded an offline payment.
     'recordedByName',
-    // admin-api.yaml:1561 and :1225: an organisation's name, which can be a
-    // sole trader's (and a partnership's partners', under `partnership`).
-    // Masked wherever it is, so a new one is hidden until it is cleared. A
-    // registration journey section's title is a `name` too, but those
+    // A name of anything: a partner's (under `partnership`), a user's, or one
+    // not yet known. Masked wherever it is, so a new one is hidden until it is
+    // cleared, but for an organisation's own name (ORGANISATION_NAME below).
+    // A registration journey section's title is a `name` too, but those
     // sections are only stored under an application's `details`
     // (NewRegistrationDetails.Sections), which is personal whole.
     'name',
@@ -120,6 +126,29 @@ const PERSONAL_TOP_LEVEL_FIELDS = new Set(
   ].map((field) => field.toLowerCase())
 )
 
+// An organisation's own name: the top-level `name` of an Operator journey
+// organisation document (admin-api.yaml OperatorJourneyOrganisationDocument;
+// the route says which documents are one, as nothing in a document does).
+// Shown unmasked, as organisation names are not personal information (the
+// header above).
+const ORGANISATION_NAME = 'name'
+
+// An organisation's registered office address and postcode: on Companies
+// House, so shown unmasked (the header above), every part of it, wherever a
+// document holds it but inside a section that is masked whole. The Operator
+// journey organisation document's (:1563, :1564), a Legacy application's
+// (:1661, :1665) and a work item payload's. Each is held where the backend
+// maps the registered office, which is ReEx's general company address when
+// there is no UK one (`isUkRegisteredAddress` false): shown unmasked as well.
+const COMPANIES_HOUSE_ADDRESS_FIELDS = new Set(
+  [
+    'registeredAddress',
+    'formattedRegisteredAddress',
+    'companyRegisteredAddress',
+    'companyRegisterAddressPostcode'
+  ].map((field) => field.toLowerCase())
+)
+
 const isEmailField = (key) => key.toLowerCase().endsWith('email')
 // An email address under any field: user IDs and notification recipients
 // can be one.
@@ -130,11 +159,20 @@ const isEmailAddress = (value) => EMAIL_ADDRESS.test(value)
  * Whether a field is personal.
  *
  * @param {string} key the field
- * @param {number} depth how deep the object holding it is (the document itself is 0)
+ * @param {{ depth: number, organisation: boolean }} holder the object holding
+ *   it: how deep it is (the document itself is 0), and whether it is an
+ *   organisation document
  */
-const isPersonalField = (key, depth) =>
-  PERSONAL_FIELDS.has(key.toLowerCase()) ||
-  (depth === 0 && PERSONAL_TOP_LEVEL_FIELDS.has(key.toLowerCase()))
+function isPersonalField(key, holder) {
+  const field = key.toLowerCase()
+  if (holder.organisation && field === ORGANISATION_NAME) {
+    return false
+  }
+  return (
+    PERSONAL_FIELDS.has(field) ||
+    (holder.depth === 0 && PERSONAL_TOP_LEVEL_FIELDS.has(field))
+  )
+}
 
 // Each word, as `words` finds them, keeps only its first character.
 const maskWords = (value, words) =>
@@ -177,13 +215,24 @@ function maskString(value, at) {
   return at.address ? maskAddress(value) : maskName(value)
 }
 
-// Where a field of the object at `holder` is.
-const fieldAt = (key, holder) => ({
-  key,
-  depth: holder.depth + 1,
-  personal: holder.personal || isPersonalField(key, holder.depth),
-  address: holder.address || ADDRESS_FIELD_SET.has(key.toLowerCase())
-})
+// Where a field of the object at `holder` is. Under a registered office
+// address nothing is personal, though its parts' names (`postcode`) are
+// personal elsewhere; an email address is still masked, as it is anywhere.
+function fieldAt(key, holder) {
+  const companiesHouse =
+    holder.companiesHouse ||
+    COMPANIES_HOUSE_ADDRESS_FIELDS.has(key.toLowerCase())
+  return {
+    key,
+    depth: holder.depth + 1,
+    personal:
+      holder.personal || (!companiesHouse && isPersonalField(key, holder)),
+    address: holder.address || ADDRESS_FIELD_SET.has(key.toLowerCase()),
+    companiesHouse,
+    // Only the document itself can be an organisation.
+    organisation: false
+  }
+}
 
 function mask(value, at) {
   if (typeof value === 'string') {
@@ -206,7 +255,17 @@ function mask(value, at) {
  * empty values, is left as stored.
  *
  * @param {unknown} document a stored document, a work item, or a list of either
+ * @param {object} [options]
+ * @param {boolean} [options.organisation] the document is an Operator journey
+ *   organisation document, so its own `name` is the organisation's name
  * @returns {unknown}
  */
-export const maskPersonalData = (document) =>
-  mask(document, { key: '', depth: 0, personal: false, address: false })
+export const maskPersonalData = (document, { organisation = false } = {}) =>
+  mask(document, {
+    key: '',
+    depth: 0,
+    personal: false,
+    address: false,
+    companiesHouse: false,
+    organisation
+  })

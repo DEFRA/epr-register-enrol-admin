@@ -53,7 +53,7 @@
     {{ linkedRecordsPanel(linked) }}
 
     <h2 class="govuk-heading-m">Stored document</h2>
-    <p class="govuk-body">The document as stored. It is updated in place, so there are no earlier versions. Personal data, such as names, email addresses, phone numbers and addresses, is masked, and values stored as numbers have their names beside them.</p>
+    <p class="govuk-body" data-testid="document-intro">The document as stored. It is updated in place, so there are no earlier versions. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not. Values stored as numbers have their names beside them.</p>
     <pre class="app-document" data-testid="document" tabindex="0"><code>
       {%- for line in lines -%}
         {{ documentLine(line) }}

@@ -84,6 +84,11 @@ $app-case-header-green: #e8f5ec;
 
 .app-case-header__breadcrumbs-list {
   margin: 0 0 govuk-spacing(2);
+  // The Admin UI's own (Tom's decision, as for a details panel's values
+  // below): an unbroken reference is cut off at the frame's edge rather than
+  // running over the Core details column. Clipped across only, so a link's
+  // focus style below it still shows.
+  overflow-x: clip;
   padding: 0;
   list-style: none;
   @include govuk-font($size: 16);
@@ -101,6 +106,10 @@ $app-case-header-green: #e8f5ec;
 
 .app-case-header__title {
   margin-bottom: govuk-spacing(2);
+  // The Admin UI's own (Tom's decision): an organisation name too long for
+  // the frame wraps at its spaces as before; a word with none is cut off at
+  // the frame's edge rather than running over the Core details column.
+  overflow-x: clip;
 }
 
 .app-case-header__org-id {
@@ -198,4 +207,13 @@ $app-case-header-green: #e8f5ec;
 .app-interim-site > .govuk-details__text {
   padding-left: 0;
   border-left: 0;
+}
+
+// The Admin UI's own (Tom's decision): a value in a details panel, such as an
+// Application history entry's pretty-printed Payload, is cut off at its cell's
+// edge rather than running out of the frame over the Core details column.
+// Hidden, not wrapped or scrolled. The cell is the narrowest container that
+// holds it, so the rest of the page lays out as before.
+.app-regulator-view .govuk-details__text .govuk-summary-list__value {
+  overflow: hidden;
 }

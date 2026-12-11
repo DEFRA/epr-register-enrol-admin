@@ -446,7 +446,7 @@ describe('Searching Operator journey records', () => {
       ],
       ['overseas-sites', 'ORS ID', ['ORS-0001', 'Active']]
     ])(
-      '%s: shows its reference, status, organisation (its name masked) and when it last changed',
+      '%s: shows its reference, status, organisation (its name in full) and when it last changed',
       async (type, referenceHeading, [reference, status]) => {
         serveCountries()
         useFakeOperatorJourney(`${API}/${type}`, () =>
@@ -465,14 +465,14 @@ describe('Searching Operator journey records', () => {
           [
             reference,
             status,
-            'H********** P******* L** 500112',
+            'Harbourside Plastics Ltd 500112',
             '20 Nov 2026 09:14'
           ]
         ])
       }
     )
 
-    test('organisations: shows the organisation number, with no status, as an organisation has none, and the name masked', async () => {
+    test('organisations: shows the organisation number, with no status, as an organisation has none, and the name in full', async () => {
       useFakeOperatorJourney(`${API}/organisations`, () =>
         resultsPage([items.organisations()])
       )
@@ -485,7 +485,7 @@ describe('Searching Operator journey records', () => {
         'Last changed'
       ])
       expect(tableRows($)).toEqual([
-        ['500112', 'H********** P******* L** 500112', '20 Nov 2026 09:14']
+        ['500112', 'Harbourside Plastics Ltd 500112', '20 Nov 2026 09:14']
       ])
     })
 
@@ -614,7 +614,6 @@ describe('Searching Operator journey records', () => {
       const { response } = await get('/search?type=overseas-sites')
 
       expect(response.payload).not.toContain('Rotterdam Polymer Works')
-      expect(response.payload).not.toContain('Harbourside Plastics Ltd')
       expect(response.payload).not.toContain('R25EX5001120018PL')
       expect(response.headers['referrer-policy']).toBe('no-referrer')
     })
@@ -1425,10 +1424,10 @@ describe('Searching Operator journey records', () => {
       expect(checked($, 'year')).toEqual(['2027'])
     })
 
-    test('each row shows its reference, application type, status, organisation (name masked, and number) and last changed, most recently changed first (AC05, AC06)', async () => {
+    test('each row shows its reference, application type, status, organisation (name in full, and number) and last changed, most recently changed first (AC05, AC06)', async () => {
       useFakeOperatorJourney(APPLICATIONS, () => resultsPage(ofEachType()))
 
-      const { response, $ } = await get('/search?type=applications')
+      const { $ } = await get('/search?type=applications')
 
       expect(tableHeadings($)).toEqual([
         'Application reference',
@@ -1442,35 +1441,35 @@ describe('Searching Operator journey records', () => {
           'AP27EA500500ABPL',
           'Accreditation',
           'Duly made',
-          'H********** P******* L** 500112',
+          'Harbourside Plastics Ltd 500112',
           '25 Nov 2026 09:14'
         ],
         [
           'AP27OC500500ABPL',
           'ORS change',
           'Submitted',
-          'H********** P******* L** 500112',
+          'Harbourside Plastics Ltd 500112',
           '24 Nov 2026 09:14'
         ],
         [
           'AP27TC500500ABPL',
           'Tonnage change',
           'Approved',
-          'H********** P******* L** 500112',
+          'Harbourside Plastics Ltd 500112',
           '23 Nov 2026 09:14'
         ],
         [
           'AP27NR500500ABPL',
           'New registration',
           'Started',
-          'H********** P******* L** 500112',
+          'Harbourside Plastics Ltd 500112',
           '22 Nov 2026 09:14'
         ],
         [
           'AP27AC500500ABPL',
           'Annual charge',
           'Queried',
-          'H********** P******* L** 500112',
+          'Harbourside Plastics Ltd 500112',
           '21 Nov 2026 09:14'
         ]
       ])
@@ -1480,7 +1479,6 @@ describe('Searching Operator journey records', () => {
       expect(text($, '.app-results-heading')).toBe(
         '5 applications Most recently changed first'
       )
-      expect(response.payload).not.toContain('Harbourside')
     })
 
     describe('material and nation Not known: no application left out by either (AC03)', () => {

@@ -10,7 +10,6 @@ import {
   recordHref as legacyRecordHref,
   statusTag
 } from './legacy-application.js'
-import { maskName } from './mask-personal-data.js'
 import { MIGRATION_CONFLICTS } from './migration-conflict-record-type.js'
 import { PAYMENTS } from './payment-record-type.js'
 import { TAG_COLOURS } from './tag-colours.js'
@@ -275,9 +274,10 @@ const LEGACY = {
     'Year',
     'Updated'
   ],
-  // Its reference, status, organisation (the name masked: it can be a sole
-  // trader's own name, Tom's decision for AC14), registration number,
-  // material (with type and nation), year and when it was last updated.
+  // Its reference, status, organisation (its name in full: organisation
+  // names are not personal information, mask-personal-data.js),
+  // registration number, material (with type and nation), year and when it
+  // was last updated.
   // Nothing else from the stored application (contacts, addresses,
   // signatories, the business plan) reaches the page. Items are not checked:
   // a missing field shows as "None", as on RA-740's page.
@@ -294,9 +294,7 @@ const LEGACY = {
       },
       { tag: statusTag(application.applicationStatus) },
       {
-        text: application.organisationName
-          ? maskName(application.organisationName)
-          : 'No name',
+        text: application.organisationName || 'No name',
         hint: application.orgId || 'No number'
       },
       {
@@ -398,9 +396,10 @@ export const recordLink = (type, item) => ({
 // An Operator journey type, from what makes it different. One results row
 // (AC09, AC10) is its reference, or its ID when it has none yet (as the
 // backend's contract says), linking to its record page, its status, its
-// organisation's name (masked, Tom's decision for AC14) and number, and when
-// it last changed, with, for a type of several kinds, its kind after its
-// reference (RA-824 AC05). Nothing else from the item reaches the page.
+// organisation's name (in full: mask-personal-data.js says why) and number,
+// and when it last changed, with, for a type of several kinds, its kind
+// after its reference (RA-824 AC05). Nothing else from the item reaches the
+// page.
 function operatorJourneyType({
   noun,
   searchFields: fields,
@@ -447,10 +446,7 @@ function operatorJourneyType({
       // Every type with statuses has a Status column, so a cell for each row.
       ...(statuses ? [statusCell(type, item, logger)] : []),
       {
-        text:
-          held(item.organisation.name) === null
-            ? NOT_HELD
-            : maskName(item.organisation.name),
+        text: held(item.organisation.name) ?? NOT_HELD,
         hint: String(item.organisation.number ?? NOT_HELD)
       },
       {

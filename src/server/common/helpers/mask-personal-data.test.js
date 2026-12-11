@@ -115,10 +115,16 @@ describe('Masking personal data', () => {
     })
   })
 
-  test("masks an organisation name, as it can be a sole trader's own name", () => {
+  test('shows an organisation name in full, wherever it is: it is on Companies House, so not personal information', () => {
     expect(
-      maskPersonalData({ organisationName: 'Mary Clarke Recycling' })
-    ).toEqual({ organisationName: 'M*** C***** R********' })
+      maskPersonalData({
+        organisationName: 'Mary Clarke Recycling',
+        payload: { organisationName: 'Clarke Waste Ltd' }
+      })
+    ).toEqual({
+      organisationName: 'Mary Clarke Recycling',
+      payload: { organisationName: 'Clarke Waste Ltd' }
+    })
   })
 
   test('leaves everything else as stored: site names, a phone or address outside a personal field, empty values', () => {
@@ -167,17 +173,9 @@ describe('Masking personal data', () => {
       { address: { line1: '1* M*** L***', postcode: 'H** 8**', region: null } }
     ],
     [
-      'the Legacy address fields',
-      {
-        siteAddress: 'Unit 4, Glasgow',
-        companyRegisterAddressPostcode: 'HX7 8AA',
-        companyRegisteredAddress: '1 Road, Halifax'
-      },
-      {
-        siteAddress: 'U*** 4, G******',
-        companyRegisterAddressPostcode: 'H** 8**',
-        companyRegisteredAddress: '1 R***, H******'
-      }
+      'a Legacy site address',
+      { siteAddress: 'Unit 4, Glasgow' },
+      { siteAddress: 'U*** 4, G******' }
     ],
     [
       'a case management site’s address parts and postcode, leaving its country as stored',
@@ -256,7 +254,7 @@ describe('Masking personal data', () => {
           address: { line1: 'Unit 2,  Dock Road' },
           townOrCity: 'Rotterdam'
         },
-        organisationName: 'Clarke, Mary'
+        fullName: 'Clarke, Mary'
       })
     ).toEqual({
       site: {
@@ -264,7 +262,78 @@ describe('Masking personal data', () => {
         address: { line1: 'U*** 2,  D*** R***' },
         townOrCity: 'R********'
       },
-      organisationName: 'C****** M***'
+      fullName: 'C****** M***'
+    })
+  })
+
+  test("shows an organisation's registered office address and postcode in full, every part, as they are on Companies House", () => {
+    const registered = {
+      companyRegisteredAddress: '1 Registered Office Road, Halifax, HX1 1AA',
+      companyRegisterAddressPostcode: 'HX1 1AA',
+      registeredAddress: {
+        line1: '1 Registered Office Road',
+        townOrCity: 'Halifax',
+        postcode: 'HX1 1AA',
+        country: 'United Kingdom'
+      },
+      formattedRegisteredAddress: '1 Registered Office Road, Halifax HX1 1AA',
+      payload: { companyRegisteredAddress: '1 Example Street, London' }
+    }
+    expect(maskPersonalData(registered)).toEqual(registered)
+  })
+
+  test('still masks an email address held in a registered office address, as everywhere', () => {
+    expect(
+      maskPersonalData({
+        registeredAddress: {
+          line1: '1 Quay Side',
+          line2: 'jo@quayside.example.com',
+          contactEmail: 'Jo Bloggs'
+        },
+        companyRegisteredAddress: 'jo@quayside.example.com'
+      })
+    ).toEqual({
+      registeredAddress: {
+        line1: '1 Quay Side',
+        line2: 'j***@q*******.example.com',
+        contactEmail: 'J* B*****'
+      },
+      companyRegisteredAddress: 'j***@q*******.example.com'
+    })
+  })
+
+  test("still masks a site's address, an organisation's own address, a notice address, contacts and partners beside a registered office address", () => {
+    expect(
+      maskPersonalData(
+        {
+          registeredAddress: { line1: '1 Quay Side', postcode: 'BS1 4AA' },
+          address: { line1: '12 Mill Lane', postcode: 'HX7 8AA' },
+          noticeAddress: { line1: '3 Notice Row' },
+          siteAddress: 'Unit 4, Glasgow',
+          siteAddressPostcode: 'G1 1AA',
+          contactDetails: { fullName: 'Jo Bloggs', phone: '01632 960000' },
+          partnership: { partners: [{ name: 'Pat Lee' }] }
+        },
+        { organisation: true }
+      )
+    ).toEqual({
+      registeredAddress: { line1: '1 Quay Side', postcode: 'BS1 4AA' },
+      address: { line1: '1* M*** L***', postcode: 'H** 8**' },
+      noticeAddress: { line1: '3 N***** R**' },
+      siteAddress: 'U*** 4, G******',
+      siteAddressPostcode: 'G* 1**',
+      contactDetails: { fullName: 'J* B*****', phone: '0**** 9*****' },
+      partnership: { partners: [{ name: 'P** L**' }] }
+    })
+  })
+
+  test('masks a registered office address inside a section that is masked whole', () => {
+    expect(
+      maskPersonalData({
+        details: { company: { registeredAddress: { line1: '1 Quay Side' } } }
+      })
+    ).toEqual({
+      details: { company: { registeredAddress: { line1: '1 Q*** S***' } } }
     })
   })
 
@@ -300,25 +369,36 @@ describe('Masking personal data', () => {
     ])
   })
 
-  test("masks the names the Operator journey documents hold (RA-754): an organisation's name and trading name, and its partnership whole", () => {
+  test("shows an Operator journey organisation document's own name in full, but masks its trading name, users, partners and any other name", () => {
     expect(
-      maskPersonalData({
-        name: 'Mary Clarke Recycling',
-        tradingName: 'Clarke Waste',
-        partnership: {
-          type: 'ltd',
-          partners: [{ name: 'Pat Lee', type: 'individual' }]
+      maskPersonalData(
+        {
+          name: 'Mary Clarke Recycling',
+          tradingName: 'Clarke Waste',
+          users: [{ name: 'Ann Lee', fullName: 'Ann Lee' }],
+          partnership: {
+            type: 'ltd',
+            partners: [{ name: 'Pat Lee', type: 'individual' }]
+          },
+          other: { sections: { owner: { name: 'Pat Lee' } } }
         },
-        other: { sections: { owner: { name: 'Pat Lee' } } }
-      })
+        { organisation: true }
+      )
     ).toEqual({
-      name: 'M*** C***** R********',
+      name: 'Mary Clarke Recycling',
       tradingName: 'C***** W****',
+      users: [{ name: 'A** L**', fullName: 'A** L**' }],
       partnership: {
         type: 'l**',
         partners: [{ name: 'P** L**', type: 'i*********' }]
       },
       other: { sections: { owner: { name: 'P** L**' } } }
     })
+  })
+
+  test("masks a name at the top of any other document, as only the route knows a document is an organisation's", () => {
+    expect(
+      maskPersonalData({ name: 'Mary Clarke', tradingName: 'Clarke Waste' })
+    ).toEqual({ name: 'M*** C*****', tradingName: 'C***** W****' })
   })
 })

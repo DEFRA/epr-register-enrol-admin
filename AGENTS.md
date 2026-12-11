@@ -350,6 +350,19 @@ cleared for display.
   The route takes that one field, by name, from the stored versions list;
   everything else on the page is masked, and `changedBy` stays masked in every
   document and on every other page.
+- **Exception: Companies House company data.** Company data on Companies
+  House, a public record, is not personal information, so it is shown in
+  full on every page (Tom's decision, reversing RA-753's for organisation
+  names): the organisation's name (`organisationName` in any document, and
+  the top-level `name` of an Operator journey organisation document) and its
+  registered office address and postcode (`registeredAddress`,
+  `formattedRegisteredAddress`, `companyRegisteredAddress`,
+  `companyRegisterAddressPostcode`). A section masked whole (an Operator
+  journey application's `details`) stays masked, company data included. The
+  shared helper holds the rule. People's names stay masked, even those
+  Companies House publishes (partners under `partnership`, users, contacts),
+  and so do every other `name`, `tradingName`, site addresses and an
+  organisation's own `address`.
 - Links unmask nothing. The ids a page links (RA-755's Linked records and
   the ids in a document) are read from the masked document, so an id inside
   a masked section (an Operator journey application's `details`) is neither

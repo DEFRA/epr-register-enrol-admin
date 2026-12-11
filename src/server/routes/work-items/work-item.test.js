@@ -1242,6 +1242,53 @@ describe('Viewing a case management work item', () => {
       ])
     })
 
+    test('shows the registered office address in full, as it is on Companies House, while a reprocessor’s site address stays masked', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              {},
+              { companyRegisteredAddress: '1 Example Street, London, EC1A 1BB' }
+            )
+          )
+      })
+
+      const { $ } = await get(`${PAGE}?tab=additional-information`)
+
+      const rows = Object.fromEntries(summaryRows($, 'additional-information'))
+      expect(rows['Registered address']).toBe(
+        '1 Example Street, London, EC1A 1BB'
+      )
+      expect(rows.Location).toBe('1 M*** L***, H******, H** 1**')
+    })
+
+    test('shows an exporter’s Location in full when it falls back to the registered office address, on both tabs', async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              {},
+              {
+                wasteProcessingType: 'Exporter',
+                companyRegisteredAddress: '1 Example Street, London, EC1A 1BB'
+              }
+            )
+          )
+      })
+
+      const { $: summary } = await get(PAGE)
+      const { $ } = await get(`${PAGE}?tab=additional-information`)
+
+      expect(
+        text(summary, '[data-testid="app-detail-value-site-address"]')
+      ).toBe('1 Example Street, London, EC1A 1BB')
+      const rows = Object.fromEntries(summaryRows($, 'additional-information'))
+      expect(rows['Registered address']).toBe(
+        '1 Example Street, London, EC1A 1BB'
+      )
+      expect(rows.Location).toBe('1 Example Street, London, EC1A 1BB')
+    })
+
     // A site's flat address is de-duplicated against its structured parts on
     // the stored values, before masking, so each part shows once, masked, the
     // country last, and two different parts that mask alike both show.

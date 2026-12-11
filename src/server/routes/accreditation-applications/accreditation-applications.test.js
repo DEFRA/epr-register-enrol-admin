@@ -362,13 +362,24 @@ describe('Viewing a Legacy accreditation application', () => {
       expect(JSON.stringify(logs)).not.toContain('Mary')
     })
 
-    test("shows the organisation name in full, as it is not personal information, and masks every field the contract marks personal: a contact's phone and the site address (RA-754 AC11)", async () => {
-      useFakeRecord(() => HttpResponse.json(storedApplication()))
+    test("shows the organisation name and registered office address in full, as they are on Companies House, and masks every other field the contract marks personal: a contact's phone and the site address (RA-754 AC11)", async () => {
+      useFakeRecord(() =>
+        HttpResponse.json(
+          storedApplication({
+            companyRegisteredAddress: '5 Kiln Street, Alloa, FK10 1AA',
+            companyRegisterAddressPostcode: 'FK10 1AA'
+          })
+        )
+      )
 
       const { response, $ } = await get(PAGE)
 
       const document = $('[data-testid="document"]').text()
       expect(document).toContain('"organisationName": "Testmore Glass Ltd"')
+      expect(document).toContain(
+        '"companyRegisteredAddress": "5 Kiln Street, Alloa, FK10 1AA"'
+      )
+      expect(document).toContain('"companyRegisterAddressPostcode": "FK10 1AA"')
       expect(document).toContain('"phone": "0**** 9*****"')
       expect(document).toContain(
         '"siteAddress": "U*** 4, F****** I********* E*****, G******"'

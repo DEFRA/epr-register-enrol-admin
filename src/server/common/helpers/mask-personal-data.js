@@ -16,12 +16,13 @@
  * Company data on Companies House, a public record, is not personal
  * information, so it is not masked, on purpose, though the contract flags it
  * (Tom's decision, reversing RA-753's for organisation names): the
- * organisation's name (`organisationName`, wherever it is, and an
+ * organisation's name (`organisationName` in any document, and an
  * organisation's own `name`, see ORGANISATION_NAME below) and its registered
- * office address and postcode (COMPANIES_HOUSE_ADDRESS_FIELDS below).
- * People's names stay masked, even those Companies House publishes (a
- * partner's name under an organisation's `partnership`, a director's), and
- * so does an organisation's `tradingName`.
+ * office address and postcode (COMPANIES_HOUSE_ADDRESS_FIELDS below). A
+ * section masked whole (an Operator journey application's `details`) stays
+ * masked, company data included. People's names stay masked, even those
+ * Companies House publishes (a partner's name under an organisation's
+ * `partnership`, a director's), and so does an organisation's `tradingName`.
  *
  * A personal field's value is masked whole: a string, or every string under
  * an object or array, keeping the keys and shape so support staff can see

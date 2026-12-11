@@ -32,7 +32,7 @@
       {% if caption %}
         <p class="govuk-body-s" data-testid="version-caption">{{ caption }}</p>
       {% endif %}
-      <p class="govuk-body-s">The document as stored. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not.</p>
+      <p class="govuk-body-s" data-testid="document-intro">The document as stored. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not.</p>
       <pre class="app-document" data-testid="document" tabindex="0"><code>
         {%- for line in lines -%}
           {{ documentLine(line) }}

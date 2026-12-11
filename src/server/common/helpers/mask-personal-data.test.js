@@ -282,6 +282,26 @@ describe('Masking personal data', () => {
     expect(maskPersonalData(registered)).toEqual(registered)
   })
 
+  test('still masks an email address held in a registered office address, as everywhere', () => {
+    expect(
+      maskPersonalData({
+        registeredAddress: {
+          line1: '1 Quay Side',
+          line2: 'jo@quayside.example.com',
+          contactEmail: 'Jo Bloggs'
+        },
+        companyRegisteredAddress: 'jo@quayside.example.com'
+      })
+    ).toEqual({
+      registeredAddress: {
+        line1: '1 Quay Side',
+        line2: 'j***@q*******.example.com',
+        contactEmail: 'J* B*****'
+      },
+      companyRegisteredAddress: 'j***@q*******.example.com'
+    })
+  })
+
   test("still masks a site's address, an organisation's own address, a notice address, contacts and partners beside a registered office address", () => {
     expect(
       maskPersonalData(

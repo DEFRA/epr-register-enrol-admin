@@ -1019,6 +1019,9 @@ describe('Viewing an Operator journey record', () => {
         `/operator-journey/organisations/${ORGANISATION}`
       )
 
+      expect(text($, '[data-testid="document-intro"]')).toBe(
+        'The document as stored. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not.'
+      )
       const document = text($, '[data-testid="document"]')
       for (const value of [
         '"registeredAddress": { "line1": "2 Quay Side", "postcode": "BS1 4AA" }',

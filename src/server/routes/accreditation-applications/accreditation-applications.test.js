@@ -374,6 +374,9 @@ describe('Viewing a Legacy accreditation application', () => {
 
       const { response, $ } = await get(PAGE)
 
+      expect($('[data-testid="document-intro"]').text()).toBe(
+        'The document as stored. It is updated in place, so there are no earlier versions. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not. Values stored as numbers have their names beside them.'
+      )
       const document = $('[data-testid="document"]').text()
       expect(document).toContain('"organisationName": "Testmore Glass Ltd"')
       expect(document).toContain(

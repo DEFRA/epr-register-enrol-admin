@@ -115,10 +115,16 @@ describe('Masking personal data', () => {
     })
   })
 
-  test("masks an organisation name, as it can be a sole trader's own name", () => {
+  test('shows an organisation name in full, wherever it is: it is on Companies House, so not personal information', () => {
     expect(
-      maskPersonalData({ organisationName: 'Mary Clarke Recycling' })
-    ).toEqual({ organisationName: 'M*** C***** R********' })
+      maskPersonalData({
+        organisationName: 'Mary Clarke Recycling',
+        payload: { organisationName: 'Clarke Waste Ltd' }
+      })
+    ).toEqual({
+      organisationName: 'Mary Clarke Recycling',
+      payload: { organisationName: 'Clarke Waste Ltd' }
+    })
   })
 
   test('leaves everything else as stored: site names, a phone or address outside a personal field, empty values', () => {
@@ -256,7 +262,7 @@ describe('Masking personal data', () => {
           address: { line1: 'Unit 2,  Dock Road' },
           townOrCity: 'Rotterdam'
         },
-        organisationName: 'Clarke, Mary'
+        fullName: 'Clarke, Mary'
       })
     ).toEqual({
       site: {
@@ -264,7 +270,7 @@ describe('Masking personal data', () => {
         address: { line1: 'U*** 2,  D*** R***' },
         townOrCity: 'R********'
       },
-      organisationName: 'C****** M***'
+      fullName: 'C****** M***'
     })
   })
 
@@ -300,25 +306,36 @@ describe('Masking personal data', () => {
     ])
   })
 
-  test("masks the names the Operator journey documents hold (RA-754): an organisation's name and trading name, and its partnership whole", () => {
+  test("shows an Operator journey organisation document's own name in full, but masks its trading name, users, partners and any other name", () => {
     expect(
-      maskPersonalData({
-        name: 'Mary Clarke Recycling',
-        tradingName: 'Clarke Waste',
-        partnership: {
-          type: 'ltd',
-          partners: [{ name: 'Pat Lee', type: 'individual' }]
+      maskPersonalData(
+        {
+          name: 'Mary Clarke Recycling',
+          tradingName: 'Clarke Waste',
+          users: [{ name: 'Ann Lee', fullName: 'Ann Lee' }],
+          partnership: {
+            type: 'ltd',
+            partners: [{ name: 'Pat Lee', type: 'individual' }]
+          },
+          other: { sections: { owner: { name: 'Pat Lee' } } }
         },
-        other: { sections: { owner: { name: 'Pat Lee' } } }
-      })
+        { organisation: true }
+      )
     ).toEqual({
-      name: 'M*** C***** R********',
+      name: 'Mary Clarke Recycling',
       tradingName: 'C***** W****',
+      users: [{ name: 'A** L**', fullName: 'A** L**' }],
       partnership: {
         type: 'l**',
         partners: [{ name: 'P** L**', type: 'i*********' }]
       },
       other: { sections: { owner: { name: 'P** L**' } } }
     })
+  })
+
+  test("masks a name at the top of any other document, as only the route knows a document is an organisation's", () => {
+    expect(
+      maskPersonalData({ name: 'Mary Clarke', tradingName: 'Clarke Waste' })
+    ).toEqual({ name: 'M*** C*****', tradingName: 'C***** W****' })
   })
 })

@@ -268,7 +268,7 @@ describe('Viewing a Legacy accreditation application', () => {
   })
 
   describe('the core details (AC05, AC06)', () => {
-    test('are shown above the stored document, each with a button that copies it, with the organisation name masked', async () => {
+    test('are shown above the stored document, each with a button that copies it, the organisation name in full', async () => {
       useFakeRecord(() => HttpResponse.json(storedApplication()))
 
       const { $ } = await get(PAGE)
@@ -277,7 +277,7 @@ describe('Viewing a Legacy accreditation application', () => {
         ['Status', 'Approved'],
         ['Accreditation number', 'A27ER5003180009GL'],
         ['Application reference', 'AP27EA500500ABPL'],
-        ['Organisation', 'T******* G**** L**'],
+        ['Organisation', 'Testmore Glass Ltd'],
         ['Organisation number', '500318'],
         ['Registration number', 'R25ER5003180009GL'],
         ['Material', 'Glass'],
@@ -295,7 +295,7 @@ describe('Viewing a Legacy accreditation application', () => {
       ).toEqual([
         ['A27ER5003180009GL', 'Copy accreditation number'],
         ['AP27EA500500ABPL', 'Copy application reference'],
-        ['T******* G**** L**', 'Copy organisation'],
+        ['Testmore Glass Ltd', 'Copy organisation'],
         ['500318', 'Copy organisation number'],
         ['R25ER5003180009GL', 'Copy registration number'],
         ['Glass', 'Copy material'],
@@ -362,24 +362,19 @@ describe('Viewing a Legacy accreditation application', () => {
       expect(JSON.stringify(logs)).not.toContain('Mary')
     })
 
-    test("masks the organisation name, as it can be a sole trader's own name, and every other field the contract marks personal: a contact's phone and the site address (RA-754 AC11)", async () => {
+    test("shows the organisation name in full, as it is not personal information, and masks every field the contract marks personal: a contact's phone and the site address (RA-754 AC11)", async () => {
       useFakeRecord(() => HttpResponse.json(storedApplication()))
 
       const { response, $ } = await get(PAGE)
 
       const document = $('[data-testid="document"]').text()
-      expect(document).toContain('"organisationName": "T******* G**** L**"')
+      expect(document).toContain('"organisationName": "Testmore Glass Ltd"')
       expect(document).toContain('"phone": "0**** 9*****"')
       expect(document).toContain(
         '"siteAddress": "U*** 4, F****** I********* E*****, G******"'
       )
       expect(document).toContain('"jobTitle": "O********* D*******"')
-      for (const stored of [
-        'Testmore Glass Ltd',
-        '07700 900123',
-        'Furnace',
-        'Operations Director'
-      ]) {
+      for (const stored of ['07700 900123', 'Furnace', 'Operations Director']) {
         expect(response.payload).not.toContain(stored)
       }
     })

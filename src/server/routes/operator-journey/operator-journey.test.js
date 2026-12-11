@@ -808,7 +808,6 @@ describe('Viewing an Operator journey record', () => {
       'mary.clarke@example.com',
       'Sam Support',
       'Pat Lee',
-      'Harbourside Plastics',
       'Jo Bloggs',
       'jo.bloggs@example.com',
       'Ann Lee',
@@ -860,7 +859,7 @@ describe('Viewing an Operator journey record', () => {
       }
     )
 
-    test('is masked in an organisation’s name, contacts, users and partners', async () => {
+    test('is masked in an organisation’s trading name, contacts, users and partners, but its own name is shown in full', async () => {
       useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
         HttpResponse.json(storedOrganisation())
       )
@@ -873,7 +872,7 @@ describe('Viewing an Operator journey record', () => {
         expect(response.payload).not.toContain(value)
       }
       const document = text($, '[data-testid="document"]')
-      expect(document).toContain('"name": "H********** P******* L**"')
+      expect(document).toContain('"name": "Harbourside Plastics Ltd"')
       expect(document).toContain('"tradingName": "H**********"')
       expect(document).toContain('"name": "P** L**"')
     })

@@ -752,12 +752,15 @@ describe('Viewing a case management work item', () => {
       expect(documentText($)).not.toContain('ISODate')
     })
 
-    test("masks people's names and email addresses (AC10)", async () => {
+    test("masks people's names and email addresses (AC10), but shows the organisation's name in full", async () => {
       useFakeWorkItem()
 
       const { $ } = await get(PAGE)
 
       const document = documentText($)
+      expect(document).toContain(
+        '"organisationName": "Calder Valley Recycling Ltd"'
+      )
       expect(document).toContain('"assignedToName": "M***** C*********"')
       expect(document).toContain('"createdByName": "L** L***"')
       expect(document).toContain('"assigneeName": "M***** C*********"')
@@ -943,7 +946,7 @@ describe('Viewing a case management work item', () => {
   describe('the Regulator view (AC09)', () => {
     const regulator = ($) => $('[data-testid="regulator-view"]')
 
-    test("shows the case header as Case management does, with names masked, the organisation's included", async () => {
+    test("shows the case header as Case management does, with people's names masked and the organisation's name in full", async () => {
       useFakeWorkItem()
 
       const { $ } = await get(PAGE)
@@ -952,7 +955,7 @@ describe('Viewing a case management work item', () => {
         'AP27EA500500ABPL'
       )
       expect(text($, '[data-testid="case-header-org-name"]')).toBe(
-        'C***** V***** R******** L**'
+        'Calder Valley Recycling Ltd'
       )
       expect(text($, '[data-testid="case-header-org-id"]')).toBe('500112')
       expect(caseHeaderMeta($)).toEqual([
@@ -1221,13 +1224,13 @@ describe('Viewing a case management work item', () => {
       expect($('main').text()).not.toMatch(/Mill|Harrogate|HG[12]/)
     })
 
-    test('shows Additional information as Case management does, with the registered name, contact and address masked (RA-754 AC11)', async () => {
+    test('shows Additional information as Case management does, with the registered name in full and the contact and address masked (RA-754 AC11)', async () => {
       useFakeWorkItem()
 
       const { $ } = await get(`${PAGE}?tab=additional-information`)
 
       expect(summaryRows($, 'additional-information')).toEqual([
-        ['Registered name', 'C***** V***** R******** L**'],
+        ['Registered name', 'Calder Valley Recycling Ltd'],
         ['Companies house number', '01234567'],
         ['Location', '1 M*** L***, H******, H** 1**'],
         ['Permit numbers', 'EPR/AB1234CD'],

@@ -155,6 +155,9 @@ export const RECORD_PAGES = {
   // Not versioned (AC10): no entity id or status, its own `_id` is the id.
   organisations: {
     versioned: false,
+    // Its document is an organisation, so its own `name` is the
+    // organisation's name, shown unmasked (mask-personal-data.js).
+    organisation: true,
     schema: Joi.object({
       reExOrganisationId: Joi.string().required(),
       organisationNumber: Joi.number().integer()

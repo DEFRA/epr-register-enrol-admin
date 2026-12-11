@@ -817,7 +817,7 @@ describe('Viewing a case management work item', () => {
         const { $ } = await get(PAGE)
 
         expect(text($, '[data-testid="document-intro"]')).toBe(
-          'The work item document. Notes are hidden whole until a logged Show. Personal data, such as names, email addresses, phone numbers and addresses, is masked.'
+          'The work item document. Notes are hidden whole until a logged Show. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not.'
         )
       })
 
@@ -1224,7 +1224,7 @@ describe('Viewing a case management work item', () => {
       expect($('main').text()).not.toMatch(/Mill|Harrogate|HG[12]/)
     })
 
-    test('shows Additional information as Case management does, with the registered name in full and the contact and address masked (RA-754 AC11)', async () => {
+    test('shows Additional information as Case management does, with the registered name in full and the contact and site address masked (RA-754 AC11)', async () => {
       useFakeWorkItem()
 
       const { $ } = await get(`${PAGE}?tab=additional-information`)
@@ -1598,7 +1598,7 @@ describe('Viewing a case management work item', () => {
       const { $ } = await get(PAGE)
 
       expect(text($, '[data-testid="regulator-view-intro"]')).toBe(
-        'What a caseworker sees for this work item in case management, built the same way: the same layout, wording and formatting, from the same document. Personal data, such as names, email addresses, phone numbers and addresses, is masked. Nothing here can be changed.'
+        'What a caseworker sees for this work item in case management, built the same way: the same layout, wording and formatting, from the same document. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not. Nothing here can be changed.'
       )
       expect(
         regulator($).find('[data-testid="mfe-header"] img').attr('alt')

@@ -53,7 +53,7 @@
           </ul>
           <div class="govuk-tabs__panel" id="document">
             <h2 class="govuk-visually-hidden">Document</h2>
-            <p class="govuk-body-s" data-testid="document-intro">The work item document. Notes are hidden whole until a logged Show. Personal data, such as names, email addresses, phone numbers and addresses, is masked.</p>
+            <p class="govuk-body-s" data-testid="document-intro">The work item document. Notes are hidden whole until a logged Show. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not.</p>
             <p class="govuk-body-s">
               <a class="govuk-link" href="{{ notes.href }}" data-testid="notes-toggle">{{ "Hide notes" if notes.shown else "Show notes" }}</a>
             </p>

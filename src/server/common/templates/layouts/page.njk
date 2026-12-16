@@ -39,14 +39,21 @@
   {% endif %}
 {% endblock %}
 
-{% block header %}
+{#
+  Fill GOV.UK's header and footer child blocks, never the header and footer
+  blocks themselves: those output the <header> and <footer> landmarks that
+  hold this content. Without them axe reports the "region" rule.
+#}
+{% block govukHeader %}
   {{ govukHeader({
     homepageUrl: "https://www.gov.uk/",
     classes: "app-header",
     containerClasses: "govuk-width-container",
     useTudorCrown: true
   }) }}
+{% endblock %}
 
+{% block govukServiceNavigation %}
   {# GOV.UK Frontend v6 shows the service name in service navigation, not the header #}
   {% set signedInAs %}
     {% if user %}
@@ -66,15 +73,19 @@
   }) }}
 {% endblock %}
 
+{# GOV.UK Frontend v6 puts the phase banner in the header, after service navigation #}
+{% block headerEnd %}
+  {{ govukPhaseBanner({
+    tag: { text: "Internal" },
+    text: "Read-only view of operator service and case management data"
+  }) }}
+{% endblock %}
+
 {% block pageTitle %}
   {{ pageTitle }} | {{ serviceName }}
 {% endblock %}
 
 {% block beforeContent %}
-  {{ govukPhaseBanner({
-    tag: { text: "Internal" },
-    text: "Read-only view of operator service and case management data"
-  }) }}
   {% if breadcrumbs.length > 1 %}
     {{ govukBreadcrumbs({
       items: breadcrumbs
@@ -84,7 +95,7 @@
 
 {% block content %}{% endblock %}
 
-{% block footer %}
+{% block govukFooter %}
   {{ govukFooter({
     meta: {
       items: [

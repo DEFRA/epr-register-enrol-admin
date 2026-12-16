@@ -99,6 +99,20 @@ describe('Signing in', () => {
       expect($('[data-testid="signed-in-user"]')).toHaveLength(0)
       expect($('.govuk-phase-banner').text()).toContain('Internal')
     })
+
+    test('the header, phase banner and footer sit in the header and footer landmarks', async () => {
+      const $ = cheerio.load((await get('/auth/sign-in')).payload)
+
+      expect($('body > header .govuk-header')).toHaveLength(1)
+      expect($('body > header .govuk-service-navigation')).toHaveLength(1)
+      expect($('body > header .govuk-phase-banner').text()).toContain(
+        'Internal'
+      )
+      expect($('body > footer .govuk-footer')).toHaveLength(1)
+      expect(
+        $('.govuk-header, .govuk-phase-banner, .govuk-footer')
+      ).toHaveLength(3)
+    })
   })
 
   describe('with Entra ID', () => {

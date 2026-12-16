@@ -370,7 +370,8 @@ export const config = convict({
       isSecure: {
         doc: 'Secure flag — only send cookie over HTTPS in production',
         format: Boolean,
-        default: isProduction
+        default: isProduction,
+        env: 'COOKIE_CONSENT_SECURE'
       }
     },
     config: {

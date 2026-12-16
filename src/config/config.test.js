@@ -54,6 +54,25 @@ describe('Config defaults in local development', () => {
     ])
     expect(config.get('session.cache.engine')).toBe('memory')
     expect(config.get('session.cookie.secure')).toBe(false)
+    expect(config.get('cookieConsent.policy.isSecure')).toBe(false)
+  })
+})
+
+describe('The cookie consent Secure flag', () => {
+  test('can be turned off for a production build served over plain HTTP', async () => {
+    vi.stubEnv('COOKIE_CONSENT_SECURE', 'false')
+
+    const config = await loadConfig('production')
+
+    expect(config.get('cookieConsent.policy.isSecure')).toBe(false)
+  })
+
+  test('can be turned on for a development build', async () => {
+    vi.stubEnv('COOKIE_CONSENT_SECURE', 'true')
+
+    const config = await loadConfig('development')
+
+    expect(config.get('cookieConsent.policy.isSecure')).toBe(true)
   })
 })
 

@@ -467,16 +467,24 @@ export function linkResolver(context) {
   const asked = new Map()
   const waiting = []
   let running = 0
+  // A lookup that finishes hands its slot straight to the next one waiting,
+  // so `running` never drops while one waits: a lookup asked for before the
+  // woken one runs cannot take the slot too.
   const ask = async (lookup) => {
-    if (running >= LOOKUPS_AT_ONCE) {
+    if (running < LOOKUPS_AT_ONCE) {
+      running++
+    } else {
       await new Promise((resolve) => waiting.push(resolve))
     }
-    running++
     try {
       return await lookup.find(context)
     } finally {
-      running--
-      waiting.shift()?.()
+      const next = waiting.shift()
+      if (next) {
+        next()
+      } else {
+        running--
+      }
     }
   }
   return (lookup) => {

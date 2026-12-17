@@ -699,6 +699,69 @@ describe('Linked records (RA-755)', () => {
       ])
     })
 
+    test('reads all MOST_PAGES_PER_SEARCH pages of work items, and shows them as the whole list, when that is every page', async () => {
+      serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const ids = Array.from(
+        { length: MOST_PAGES_PER_SEARCH },
+        (_v, i) =>
+          `0b6e2b1a-2222-4c3d-8e9f-0000000000${String(i).padStart(2, '0')}`
+      )
+      const workItemRequests = useLinkedWorkItems({
+        workItems: workItemSearch(
+          ids.map((id) =>
+            workItem({ id }, { accreditationId: ACCREDITATION_NUMBER })
+          )
+        )
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[0]).toEqual(['Case management work items', ids.join(' ')])
+      expect(panelMore($)).toEqual([])
+      expect(
+        workItemRequests.workItems.map((request) =>
+          new URL(request.url).searchParams.get('page')
+        )
+      ).toEqual(['1', '2', '3', '4', '5'])
+      expect(warnLogs(logs)).toEqual([])
+      expect(errorLogs(logs)).toEqual([])
+    })
+
+    test('says the work items are unavailable and logs it, not that it shows the first ones, when the last page it reads is the last page there is and still falls short of the total', async () => {
+      serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
+      useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
+      const ids = Array.from(
+        { length: MOST_PAGES_PER_SEARCH },
+        (_v, i) =>
+          `0b6e2b1a-2222-4c3d-8e9f-0000000000${String(i).padStart(2, '0')}`
+      )
+      // The first page's total makes MOST_PAGES_PER_SEARCH pages; later
+      // pages report one more than there is.
+      const workItemRequests = useLinkedWorkItems({
+        workItems: (request) => {
+          const page = Number(new URL(request.url).searchParams.get('page'))
+          return HttpResponse.json({
+            items: [workItem({ id: ids[page - 1] }, {})],
+            totalCount:
+              page === 1 ? MOST_PAGES_PER_SEARCH : MOST_PAGES_PER_SEARCH + 1,
+            page,
+            pageSize: 100
+          })
+        }
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(panel($)[0]).toEqual(['Case management work items', 'Unavailable'])
+      expect(panelMore($)).toEqual([])
+      expect(workItemRequests.workItems).toHaveLength(MOST_PAGES_PER_SEARCH)
+      expect(warnLogs(logs)).toEqual([])
+      expect(errorLogs(logs)).toEqual([
+        `${MANAGEMENT_BE} GET /work-items returned fewer work items than its total`
+      ])
+    })
+
     test('says Case management is unavailable, not "Not found", when the work item search fails, and logs it', async () => {
       serveVersioned('accreditations', ACCREDITATION, accreditationDocument())
       useLinkedRecords({ operatorJourney: operatorJourneyBackend() })
@@ -1529,6 +1592,49 @@ describe('Linked records (RA-755)', () => {
       expect(documentText($)).toContain(
         '"accreditationNumber": "A26ER5001120018PL" Not found\n'
       )
+    })
+
+    test('links its registration number when the search holding it is exactly MOST_PAGES_PER_SEARCH pages', async () => {
+      const held = records()
+      // The registration with the number, and others holding it inside
+      // their own: MOST_PAGES_PER_SEARCH in all, one a page.
+      held['registrations'] = [
+        row(REGISTRATION, { registrationNumber: REGISTRATION_NUMBER }),
+        ...objectIds(MOST_PAGES_PER_SEARCH - 1, '6650f1c2a1b2c3d4e5f609').map(
+          (id, i) =>
+            row(id, { registrationNumber: `${REGISTRATION_NUMBER}-${i}` })
+        )
+      ]
+      const requests = useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(held)
+      })
+      useFakeRecord(() =>
+        HttpResponse.json(
+          stored({
+            registrationEntityId: null,
+            registrationReference: REGISTRATION_NUMBER
+          })
+        )
+      )
+      useLinkedWorkItems({
+        workItem: () => HttpResponse.json(workItemResponse())
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(documentLinksOf($)).toContainEqual([
+        REGISTRATION_NUMBER,
+        ojHref('registrations', REGISTRATION)
+      ])
+      expect(
+        requests.operatorJourney
+          .map((request) => new URL(request.url).searchParams)
+          .filter((params) => params.get('q') === REGISTRATION_NUMBER)
+          .map((params) => params.get('pageNumber'))
+      ).toEqual(['1', '2', '3', '4', '5'])
+      expect(bannerText($)).toBe('')
+      expect(errorLogs(logs)).toEqual([])
+      expect(warnLogs(logs)).toEqual([])
     })
 
     test('leaves its registration number unlinked, says so and logs it, when more records hold the number than one request reads', async () => {

@@ -1,6 +1,5 @@
-// Open-redirect prevention. The cookie banner and sign-in both send the user
-// back to a path taken from the request; an attacker could try to make it an
-// address on another site.
+// Open-redirect prevention. Sign-in sends the user back to a path taken from
+// the request; an attacker could try to make it an address on another site.
 //
 // A safe path:
 // - is a string of at most 2048 characters

@@ -36,7 +36,6 @@ describe('Config defaults in production', () => {
 
     expect(config.get('session.cache.engine')).toBe('redis')
     expect(config.get('session.cookie.secure')).toBe(true)
-    expect(config.get('cookieConsent.policy.isSecure')).toBe(true)
   })
 })
 

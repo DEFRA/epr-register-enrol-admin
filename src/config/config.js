@@ -11,7 +11,6 @@ const serviceId = 'epr-register-enrol-admin'
 
 const fourHoursMs = 14400000
 const twentyMinutesMs = 1200000
-const oneYearMs = 31536000000 // 365 days
 const oneWeekMs = 604800000
 
 const isProduction = process.env.NODE_ENV === 'production'
@@ -343,50 +342,6 @@ export const config = convict({
       format: String,
       default: 'x-cdp-request-id',
       env: 'TRACING_HEADER'
-    }
-  },
-  cookieConsent: {
-    name: {
-      doc: 'Name of cookie that stores the user consent preference',
-      format: String,
-      default: `${encodeURIComponent(serviceId)}_policy`
-    },
-    policy: {
-      clearInvalid: {
-        doc: 'Clear the cookie if it fails validation (e.g. bad JSON)',
-        format: Boolean,
-        default: true
-      },
-      encoding: {
-        doc: 'Hapi cookie encoding — base64json automatically serialises objects',
-        format: String,
-        default: 'base64json'
-      },
-      isSameSite: {
-        doc: 'SameSite attribute — Lax allows the cookie on top-level navigations',
-        format: String,
-        default: 'Lax'
-      },
-      isSecure: {
-        doc: 'Secure flag — only send cookie over HTTPS in production',
-        format: Boolean,
-        default: isProduction
-      }
-    },
-    config: {
-      ttl: {
-        doc: 'Cookie time-to-live in milliseconds (1 year)',
-        format: 'nat',
-        default: oneYearMs
-      }
-    }
-  },
-  googleAnalytics: {
-    googleTagManagerKey: {
-      doc: 'Google Tag Manager container ID (e.g. GTM-XXXXXXXX)',
-      format: String,
-      default: '',
-      env: 'GOOGLE_TAG_MANAGER_KEY'
     }
   }
 })

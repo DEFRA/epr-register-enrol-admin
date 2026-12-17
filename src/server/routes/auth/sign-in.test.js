@@ -12,6 +12,7 @@ import {
 } from 'vitest'
 
 import { createServer } from '#/server/server.js'
+import { publicRoute } from '#/server/plugins/auth.js'
 import { mswServer } from '#/test-helpers/msw-server.js'
 import { recordLogs } from '#/test-helpers/record-logs.js'
 import {
@@ -98,6 +99,20 @@ describe('Signing in', () => {
 
       expect($('[data-testid="signed-in-user"]')).toHaveLength(0)
       expect($('.govuk-phase-banner').text()).toContain('Internal')
+    })
+
+    test('the header, phase banner and footer sit in the header and footer landmarks', async () => {
+      const $ = cheerio.load((await get('/auth/sign-in')).payload)
+
+      expect($('body > header .govuk-header')).toHaveLength(1)
+      expect($('body > header .govuk-service-navigation')).toHaveLength(1)
+      expect($('body > header .govuk-phase-banner').text()).toContain(
+        'Internal'
+      )
+      expect($('body > footer .govuk-footer')).toHaveLength(1)
+      expect(
+        $('.govuk-header, .govuk-phase-banner, .govuk-footer')
+      ).toHaveLength(3)
     })
   })
 
@@ -234,11 +249,19 @@ describe('Signing in', () => {
       const { cookie } = await signIn(server, fakeEntra, userWithoutRole)
       vi.mocked(audit).mockClear()
 
+      // The service has no form of its own; this one is only for the test.
+      server.route({
+        method: 'POST',
+        path: '/test/form',
+        options: { auth: publicRoute },
+        handler: () => null
+      })
+
       const response = await server.inject({
         method: 'POST',
-        url: '/cookies',
+        url: '/test/form',
         headers: { cookie },
-        payload: { analytics: false }
+        payload: {}
       })
       const $ = cheerio.load(response.payload)
 

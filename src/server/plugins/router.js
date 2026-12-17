@@ -20,7 +20,7 @@ export const router = {
       await server.register([inert])
       // Health-check route. Used by platform to check if service is running, do not remove!
       await server.register([health])
-      // Cookie consent & policy page
+      // The cookies page, linked from every page's footer
       await server.register([cookies])
 
       // Application specific routes, add your own routes here

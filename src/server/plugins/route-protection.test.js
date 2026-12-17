@@ -36,8 +36,7 @@ const publicRoutes = new Map([
   ['GET /auth/callback', 'the provider sends the user back here'],
   ['GET /auth/sign-out', 'anyone may sign out'],
   ['GET /auth/signed-out', 'shown after signing out'],
-  ['GET /cookies', 'the cookie policy, linked from every page'],
-  ['POST /cookies', 'the cookie banner on the sign-in page']
+  ['GET /cookies', 'the cookies page, linked from every page']
 ])
 
 const ORGANISATION_ID = '6650f1c2a1b2c3d4e5f60718'

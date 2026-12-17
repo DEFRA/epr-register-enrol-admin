@@ -39,7 +39,6 @@ services:
       REDIS_HOST: redis
       LOG_FORMAT: pino-pretty
       SESSION_COOKIE_SECURE: false
-      COOKIE_CONSENT_SECURE: false
       USE_SINGLE_INSTANCE_CACHE: true
       REDIS_TLS: false
       AUTH_PROVIDER: defra-stub

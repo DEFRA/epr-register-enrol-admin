@@ -10,35 +10,20 @@ const windowListeners = []
  * as a browser would: the page's inline scripts run, module scripts do not
  * (each test imports the client script it exercises).
  *
- * Stubs GOOGLE_TAG_MANAGER_KEY. Call closePage() and vi.unstubAllEnvs() after
- * each test.
+ * Call closePage() after each test.
  *
  * Only for tests running in the jsdom environment.
  */
-export async function loadPage({
-  path = '/auth/sign-in',
-  googleTagManagerKey = '',
-  consent
-} = {}) {
+export async function loadPage({ path = '/auth/sign-in' } = {}) {
   closePage()
   vi.resetModules()
-  vi.stubEnv('GOOGLE_TAG_MANAGER_KEY', googleTagManagerKey)
 
-  const { config } = await import('#/config/config.js')
   const { createServer } = await import('#/server/server.js')
 
   const server = await createServer()
   await server.initialize()
 
-  const headers = {}
-  if (consent) {
-    const value = Buffer.from(
-      JSON.stringify({ confirmed: true, essential: true, ...consent })
-    ).toString('base64')
-    headers.cookie = `${config.get('cookieConsent.name')}=${value}`
-  }
-
-  const { payload } = await server.inject({ method: 'GET', url: path, headers })
+  const { payload } = await server.inject({ method: 'GET', url: path })
   await server.stop({ timeout: 0 })
 
   const rendered = new globalThis.DOMParser().parseFromString(
@@ -59,8 +44,8 @@ export async function loadPage({
   // new script element, which jsdom runs as a browser runs a script it is
   // given. jsdom runs it in the window's own context, so a listener it adds
   // bypasses the override above and closePage() cannot remove it. The only
-  // inline script, Google Tag Manager's snippet, adds none; one that does
-  // needs this helper to track it first.
+  // inline script, GOV.UK's template marking the body as JavaScript-enabled,
+  // adds none; one that does needs this helper to track it first.
   for (const parsed of document.querySelectorAll('script:not([src])')) {
     const script = document.createElement('script')
     script.textContent = parsed.textContent

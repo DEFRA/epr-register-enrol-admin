@@ -89,9 +89,6 @@ function productionProblems(config) {
   if (!config.get('session.cookie.secure')) {
     problems.push('SESSION_COOKIE_SECURE must be true')
   }
-  if (!config.get('cookieConsent.policy.isSecure')) {
-    problems.push('COOKIE_CONSENT_SECURE must be true')
-  }
   if (config.get('session.cache.engine') !== 'redis') {
     problems.push('SESSION_CACHE_ENGINE must be redis')
   }

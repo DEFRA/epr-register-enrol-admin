@@ -27,7 +27,7 @@ describe('Front-end assets in local development', () => {
 
     expect(statusCode).toBe(statusCodes.ok)
     expect(headers['content-type']).toContain('javascript')
-    expect(payload).toContain('cookies.init()')
+    expect(payload).toContain('initCopyButtons()')
   })
 
   test('are public, so the sign-in page can load them', async () => {

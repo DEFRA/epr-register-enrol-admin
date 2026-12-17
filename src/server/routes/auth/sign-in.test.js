@@ -12,6 +12,7 @@ import {
 } from 'vitest'
 
 import { createServer } from '#/server/server.js'
+import { publicRoute } from '#/server/plugins/auth.js'
 import { mswServer } from '#/test-helpers/msw-server.js'
 import { recordLogs } from '#/test-helpers/record-logs.js'
 import {
@@ -248,11 +249,19 @@ describe('Signing in', () => {
       const { cookie } = await signIn(server, fakeEntra, userWithoutRole)
       vi.mocked(audit).mockClear()
 
+      // The service has no form of its own; this one is only for the test.
+      server.route({
+        method: 'POST',
+        path: '/test/form',
+        options: { auth: publicRoute },
+        handler: () => null
+      })
+
       const response = await server.inject({
         method: 'POST',
-        url: '/cookies',
+        url: '/test/form',
         headers: { cookie },
-        payload: { analytics: false }
+        payload: {}
       })
       const $ = cheerio.load(response.payload)
 

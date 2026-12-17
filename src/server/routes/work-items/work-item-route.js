@@ -136,7 +136,7 @@ async function linksOf(workItem, legacy, context) {
   const resolve = linkResolver(context)
   const record = { document: workItem, id: workItem.id }
   const [linked, documentLinked] = await Promise.all([
-    linkedRecordsPanel(specs, record, resolve),
+    linkedRecordsPanel(specs, record, resolve, context.logger),
     documentLinks(specs, record, resolve)
   ])
   const ownLink = { href: workItemHref(workItem.id) }

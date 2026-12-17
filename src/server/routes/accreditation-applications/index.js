@@ -83,7 +83,12 @@ export const accreditationApplications = {
           const resolve = linkResolver({ user, logger: request.logger })
           const record = { document, id: document._id.$oid }
           const [linked, documentLinked] = await Promise.all([
-            linkedRecordsPanel(LEGACY_APPLICATION_LINKS, record, resolve),
+            linkedRecordsPanel(
+              LEGACY_APPLICATION_LINKS,
+              record,
+              resolve,
+              request.logger
+            ),
             documentLinks(LEGACY_APPLICATION_LINKS, record, resolve)
           ])
           return h

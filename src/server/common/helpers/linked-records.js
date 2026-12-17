@@ -40,6 +40,26 @@ const PAGE_SIZE = 100
 // the first ones only.
 export const MOST_PAGES_PER_SEARCH = 5
 
+// How many lookups a page has in flight at once: a record with many links
+// (an organisation's applications, each with its Legacy Record page) asks
+// for them a few at a time, not all at once. Each lookup is a query on the
+// platform's shared MongoDB, so one page view must not send an unbounded
+// burst of them (CDP noisy neighbour). A lookup reads its pages one after
+// another, so this is also the most backend calls the page has in flight.
+export const LOOKUPS_AT_ONCE = 5
+
+// The most records one list of links looks up one by one in a request: the
+// Legacy application of each application a search found, and each id an
+// array in the document names (an accreditation's overseas sites, an
+// overseas site's interim sites' proposers, a migration conflict's
+// applications). Each is a backend call and a query on the platform's shared
+// MongoDB, so without this a search's 500 records would be 500 calls from
+// one page view (CDP noisy neighbour). 20 is 4 rounds of LOOKUPS_AT_ONCE, so
+// a slow backend holds the page for at most 4 of its timeouts a list, and a
+// page, which has at most two such lists, sends a few dozen calls at most;
+// past it the row says it shows the first ones only.
+export const MOST_LOOKUPS_PER_LIST = 20
+
 // An id as each store holds it, as the backend's filters take it. Anything
 // else, such as an id masked with its section (an Operator journey
 // application's `details`), is looked up nowhere and not linked.
@@ -445,15 +465,6 @@ export const applicationsForWorkItem = operatorJourneyRecordsWhere(
   GUID
 )
 
-// How many lookups a page has in flight at once: every row and document
-// link still resolves, but a record with many links (an organisation's
-// applications, each with its Legacy Record page) asks for them a few at a
-// time, not all at once. Each lookup is a query on the platform's shared
-// MongoDB, so one page view must not send an unbounded burst of them (CDP
-// noisy neighbour). A lookup reads its pages one after another, so this is
-// also the most backend calls the page has in flight.
-export const LOOKUPS_AT_ONCE = 5
-
 /**
  * Asks each question once per page, however many times the page asks it:
  * a document can name one record in several places, and the panel names
@@ -551,7 +562,7 @@ const moreOf = (results) =>
 // kind that couldn't be looked up leaves this one unavailable too, and one
 // whose search stopped at MOST_PAGES_PER_SEARCH leaves this one as short:
 // its `more`).
-async function lookupsOf(spec, document, id, resolve) {
+async function everyLookupOf(spec, document, id, resolve) {
   if (spec.via) {
     const base = await lookupsOf(spec.via, document, id, resolve)
     const results = await Promise.all(base.lookups.map(resolve))
@@ -583,10 +594,36 @@ async function lookupsOf(spec, document, id, resolve) {
   }
 }
 
+// The first MOST_LOOKUPS_PER_LIST of them, never more. A list cut short
+// says so as a search that stopped does, with what it was cut from: its
+// lookups, and the records of the searches it came from that were never
+// read (`more`, one for the whole list, which it replaces).
+async function lookupsOf(spec, document, id, resolve) {
+  const every = await everyLookupOf(spec, document, id, resolve)
+  if (every.lookups.length <= MOST_LOOKUPS_PER_LIST) {
+    return every
+  }
+  const unread = every.more.reduce(
+    (sum, { shown, total }) => sum + total - shown,
+    0
+  )
+  return {
+    lookups: every.lookups.slice(0, MOST_LOOKUPS_PER_LIST),
+    more: [
+      {
+        shown: MOST_LOOKUPS_PER_LIST,
+        total: every.lookups.length + unread
+      }
+    ],
+    cut: true
+  }
+}
+
 const count = (n) => n.toLocaleString('en-GB')
 
 // What a row says when it shows only the first records of a search that
-// stopped at MOST_PAGES_PER_SEARCH: never a short list as if it were whole.
+// stopped at MOST_PAGES_PER_SEARCH, or of a list cut at
+// MOST_LOOKUPS_PER_LIST: never a short list as if it were whole.
 const moreText = ({ shown, total }) =>
   `${count(total)} records, showing the first ${count(shown)}`
 
@@ -597,7 +634,7 @@ const moreText = ({ shown, total }) =>
  * @property {string[]} notFound the ids it names that no record has (AC05)
  * @property {boolean} unavailable some of it couldn't be looked up
  * @property {string[]} more what it says when it shows only the first
- *   records a search found
+ *   records a search found or a list held
  * @property {string} [absent] what it says instead of None
  */
 
@@ -609,9 +646,10 @@ const moreText = ({ shown, total }) =>
  * @param {LinkSpec[]} specs
  * @param {{ document: object, id: string }} record the record shown
  * @param {(lookup: Lookup) => Promise<Found>} resolve
+ * @param {import('pino').Logger} logger
  * @returns {Promise<PanelRow[]>}
  */
-export function linkedRecordsPanel(specs, { document, id }, resolve) {
+export function linkedRecordsPanel(specs, { document, id }, resolve, logger) {
   return Promise.all(
     specs
       .filter((spec) => !spec.documentOnly)
@@ -626,7 +664,18 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
             absent: spec.absent
           }
         }
-        const { lookups, more } = await lookupsOf(spec, document, id, resolve)
+        const { lookups, more, cut } = await lookupsOf(
+          spec,
+          document,
+          id,
+          resolve
+        )
+        if (cut) {
+          logger.warn(
+            { record: { id } },
+            `Linked records: ${spec.key} has ${more[0].total} records to look up for one record; looked up the first ${MOST_LOOKUPS_PER_LIST} only`
+          )
+        }
         const results = await Promise.all(lookups.map(resolve))
         const links = new Map()
         results
@@ -661,6 +710,9 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
  * Where the ids a document names link to (AC04), for documentLines and
  * jsonLines: each id found as its record's link, an id no record has marked
  * "Not found" (AC05), and an id that couldn't be looked up left as text.
+ * An array's ids past the first MOST_LOOKUPS_PER_LIST it holds are left as
+ * text, not looked up: the panel looks up the first ones too, and says it
+ * shows the first ones only.
  *
  * @param {LinkSpec[]} specs
  * @param {{ document: object, id: string }} record the record shown, its
@@ -674,22 +726,23 @@ export async function documentLinks(specs, { document, id }, resolve) {
   const named = specs.filter((spec) => spec.path && !spec.panelOnly)
   await Promise.all(
     named.flatMap((spec) =>
-      valuesAt(document, spec.path).map(async (value) => {
-        const lookup = lookupFor(spec, { field: spec.path, value }, id)
-        if (!lookup) {
-          return
-        }
-        const result = await resolve(lookup)
-        if (!result.ok) {
-          unavailable = true
-          return
-        }
-        const [record] = result.records
-        marks.set(
-          `${spec.path} ${idOf(value)}`,
-          record ? { href: record.href } : { notFound: true }
-        )
-      })
+      valuesAt(document, spec.path)
+        .filter(isHeld)
+        .slice(0, MOST_LOOKUPS_PER_LIST)
+        .map(async (value) => {
+          const result = await resolve(
+            lookupFor(spec, { field: spec.path, value }, id)
+          )
+          if (!result.ok) {
+            unavailable = true
+            return
+          }
+          const [record] = result.records
+          marks.set(
+            `${spec.path} ${idOf(value)}`,
+            record ? { href: record.href } : { notFound: true }
+          )
+        })
     )
   )
   return {

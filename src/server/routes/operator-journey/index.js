@@ -253,7 +253,7 @@ async function recordPage({ type, page, recordId, record }, context) {
   const links = OPERATOR_JOURNEY_LINKS[type.value]
   const [details, linked, documentLinked] = await Promise.all([
     coreDetails({ type, page, recordId, document, versions }, resolve, logger),
-    linkedRecordsPanel(links, { document, id: recordId }, resolve),
+    linkedRecordsPanel(links, { document, id: recordId }, resolve, logger),
     documentLinks(links, { document: shown, id: recordId }, resolve)
   ])
   // The reference, the first core detail, read once.

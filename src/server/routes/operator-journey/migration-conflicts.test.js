@@ -12,6 +12,7 @@ import {
 } from 'vitest'
 
 import { createServer } from '#/server/server.js'
+import { MOST_LOOKUPS_PER_LIST } from '#/server/common/helpers/linked-records.js'
 import { recordLogs } from '#/test-helpers/record-logs.js'
 import { signIn, supportUser, useFakeEntra } from '#/test-helpers/fake-entra.js'
 import {
@@ -81,6 +82,8 @@ const byId = (request) => {
 
 const text = ($, selector) => $(selector).text().replaceAll(/\s+/g, ' ').trim()
 const errorLogs = (logs) => logs.filter(({ level }) => level === 'error')
+const warnLogs = (logs) =>
+  logs.filter(({ level }) => level === 'warn').map(({ message }) => message)
 const coreDetails = ($) =>
   $('[data-testid="core-details"] dt')
     .map((_i, dt) => {
@@ -302,6 +305,108 @@ describe('Viewing a migration conflict', () => {
           ([, href]) => href === `/operator-journey/applications/${KEPT}`
         )
       ).toHaveLength(2)
+    })
+
+    // RA-000: a list longer than MOST_LOOKUPS_PER_LIST is looked up as far
+    // as that only, in the panel and the document alike.
+    test('looks up the first MOST_LOOKUPS_PER_LIST applications it names besides the kept one, in the panel and the document alike, links the kept one wherever it is, and says so', async () => {
+      const count = MOST_LOOKUPS_PER_LIST + 1
+      const ids = Array.from(
+        { length: count },
+        (_v, i) => `6716a3c09e4b2d1f8a5c7f${String(i).padStart(2, '0')}`
+      )
+      const reference = (id) => `AP27EA5005${id.slice(-2)}PL`
+      const held = [KEPT, ...ids]
+      const requests = useLinkedRecords({
+        // Its registration as the other tests find it; its applications.
+        operatorJourney: (request) =>
+          new URL(request.url).pathname.endsWith('/applications')
+            ? resultsPage(
+                held
+                  .filter(
+                    (id) => id === new URL(request.url).searchParams.get('q')
+                  )
+                  .map((id) =>
+                    row(id, {
+                      applicationReference: reference(id),
+                      applicationType: 'Accreditation'
+                    })
+                  )
+              )
+            : byId(request),
+        legacy: legacyHolding(
+          ...held.map((id) =>
+            storedApplication({
+              _id: { $oid: id },
+              applicationReference: reference(id)
+            })
+          )
+        )
+      })
+      // The kept application among the first ones it names.
+      serve(
+        storedMigrationConflict({
+          applicationIds: [...ids.slice(0, 5), KEPT, ...ids.slice(5)].map(
+            (id) => ({ $oid: id })
+          )
+        })
+      )
+
+      const { $ } = await get(PAGE)
+
+      const firstOnes = ids.slice(0, MOST_LOOKUPS_PER_LIST)
+      const looked = [KEPT, ...firstOnes].toSorted()
+      expect(
+        requests.operatorJourney
+          .map((request) => new URL(request.url))
+          .filter(({ pathname }) => pathname.endsWith('/applications'))
+          .map(({ searchParams }) => searchParams.get('q'))
+          .toSorted()
+      ).toEqual(looked)
+      expect(
+        requests.legacy
+          .map((request) => new URL(request.url).pathname.split('/').at(-1))
+          .toSorted()
+      ).toEqual(looked)
+      const shown = firstOnes.map(reference).join(' ')
+      expect(panel($).slice(3)).toEqual([
+        ['Applications concerned', shown],
+        ['Applications concerned (Legacy)', shown]
+      ])
+      const cut = `${count} records, showing the first ${MOST_LOOKUPS_PER_LIST}`
+      expect(
+        $('[data-testid="linked-records-more"]')
+          .map((_i, more) => squash($(more)))
+          .get()
+      ).toEqual([cut, cut])
+      // The document links the same applications as the panel, the kept one
+      // in both places it holds it, and leaves the last as text.
+      const applicationHref = (id) => `/operator-journey/applications/${id}`
+      const applicationLinks = (selector) =>
+        linksIn($, selector)
+          .map(([, href]) => href)
+          .filter((href) => href.startsWith('/operator-journey/applications/'))
+      expect(applicationLinks('[data-testid="document"]')).toEqual(
+        [KEPT, ...ids.slice(0, 5), KEPT, ...ids.slice(5, -1)].map(
+          applicationHref
+        )
+      )
+      expect(
+        new Set(applicationLinks('[data-testid="linked-records"]'))
+      ).toEqual(new Set([KEPT, ...firstOnes].map(applicationHref)))
+      expect(text($, '[data-testid="document"]')).toContain(
+        `ObjectId("${ids.at(-1)}")`
+      )
+      expect(
+        $('[data-testid="document"] .app-document__not-found')
+      ).toHaveLength(0)
+      expect($('[data-testid="unavailable"]')).toHaveLength(0)
+      const listCut = (list) =>
+        `Linked records: ${list} has ${count} records to look up for one record; looked up the first ${MOST_LOOKUPS_PER_LIST} only`
+      expect(warnLogs(logs)).toEqual([
+        listCut('Applications concerned'),
+        listCut('Applications concerned (Legacy)')
+      ])
     })
 
     test('a conflict that names no registration or kept application says None for them, and asks for neither', async () => {

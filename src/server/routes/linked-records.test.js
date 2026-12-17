@@ -13,6 +13,7 @@ import {
 import { createServer } from '#/server/server.js'
 import {
   LOOKUPS_AT_ONCE,
+  MOST_LOOKUPS_PER_LIST,
   MOST_PAGES_PER_SEARCH
 } from '#/server/common/helpers/linked-records.js'
 import { mswServer } from '#/test-helpers/msw-server.js'
@@ -1518,6 +1519,264 @@ describe('Linked records (RA-755)', () => {
       expect(panel($)[3]).toEqual(['Case management work items', 'Unavailable'])
       expect(errorLogs(logs)).toEqual([
         `${MANAGEMENT_BE} GET /work-items returned 500`
+      ])
+    })
+  })
+
+  // RA-000: a list of links looked up one by one (each application's Legacy
+  // application, each id an array in the document names) looks up no more
+  // than MOST_LOOKUPS_PER_LIST records, however long it is, and says so.
+  describe('with a list longer than MOST_LOOKUPS_PER_LIST', () => {
+    const reference = (i) => `AP27EA5005${String(i).padStart(2, '0')}`
+    const LIST_CUT = (list, total) =>
+      `Linked records: ${list} has ${total} records to look up for one record; looked up the first ${MOST_LOOKUPS_PER_LIST} only`
+
+    // An organisation with `count` applications, each with its Legacy
+    // application, `pageSize` to a search page.
+    function organisationWith(count, { pageSize = 100 } = {}) {
+      useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
+        HttpResponse.json({
+          _id: { $oid: ORGANISATION },
+          reExOrganisationId: REEX_ORGANISATION
+        })
+      )
+      const ids = objectIds(count)
+      const held = records()
+      held['applications'] = ids.map((id, i) =>
+        row(
+          id,
+          {
+            applicationType: 'Accreditation',
+            applicationReference: reference(i)
+          },
+          { reExOrganisationId: REEX_ORGANISATION }
+        )
+      )
+      const requests = useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(held, { pageSize }),
+        legacy: legacyHolding(
+          ...ids.map((id, i) =>
+            storedApplication({
+              _id: { $oid: id },
+              applicationReference: reference(i)
+            })
+          )
+        )
+      })
+      return { ids, requests }
+    }
+
+    // The ids asked for, in order: lookups run a few at a time, so they can
+    // arrive in any order.
+    const legacyIdsAsked = (requests) =>
+      requests.legacy
+        .map((request) => new URL(request.url).pathname.split('/').at(-1))
+        .toSorted()
+
+    test.each([MOST_LOOKUPS_PER_LIST + 1, MOST_LOOKUPS_PER_LIST * 3])(
+      'looks up the Legacy applications of the first MOST_LOOKUPS_PER_LIST of an organisation’s %i applications only, says so in their row and logs it at warn',
+      async (count) => {
+        const { ids, requests } = organisationWith(count)
+
+        const { $ } = await get(ojHref('organisations', ORGANISATION))
+
+        const firstOnes = ids.slice(0, MOST_LOOKUPS_PER_LIST)
+        // However many applications: the budget's calls, for the first ones.
+        expect(requests.legacy).toHaveLength(MOST_LOOKUPS_PER_LIST)
+        expect(legacyIdsAsked(requests)).toEqual(firstOnes)
+        // Every application is listed; their Legacy pages for the first
+        // ones only, never shown as "Not found" past them.
+        expect(panel($)[1][1].split(' ')).toHaveLength(count)
+        expect(panel($)[2]).toEqual([
+          'Legacy applications',
+          firstOnes.map((_id, i) => reference(i)).join(' ')
+        ])
+        expect(panelMore($)).toEqual([
+          [
+            'Legacy applications',
+            [`${count} records, showing the first ${MOST_LOOKUPS_PER_LIST}`]
+          ]
+        ])
+        // Not a failure: the page says what it shows, and no banner.
+        expect(bannerText($)).toBe('')
+        expect(errorLogs(logs)).toEqual([])
+        expect(warnLogs(logs)).toEqual([LIST_CUT('Legacy applications', count)])
+      }
+    )
+
+    test('looks up the Legacy application of every one of exactly MOST_LOOKUPS_PER_LIST applications, as the whole list', async () => {
+      const { ids, requests } = organisationWith(MOST_LOOKUPS_PER_LIST)
+
+      const { $ } = await get(ojHref('organisations', ORGANISATION))
+
+      expect(legacyIdsAsked(requests)).toEqual(ids)
+      expect(panel($)[2]).toEqual([
+        'Legacy applications',
+        ids.map((_id, i) => reference(i)).join(' ')
+      ])
+      expect(panelMore($)).toEqual([])
+      expect(warnLogs(logs)).toEqual([])
+    })
+
+    test('says one thing for a Legacy applications row cut short whose applications’ search stopped at MOST_PAGES_PER_SEARCH too: every application, and how many it shows', async () => {
+      // 5 pages of 5 read, of 30 applications.
+      const pageSize = 5
+      const count = 30
+      const read = MOST_PAGES_PER_SEARCH * pageSize
+      const { requests } = organisationWith(count, { pageSize })
+
+      const { $ } = await get(ojHref('organisations', ORGANISATION))
+
+      expect(requests.legacy).toHaveLength(MOST_LOOKUPS_PER_LIST)
+      expect(panelMore($)).toEqual([
+        [
+          'Operator applications',
+          [`${count} records, showing the first ${read}`]
+        ],
+        [
+          'Legacy applications',
+          [`${count} records, showing the first ${MOST_LOOKUPS_PER_LIST}`]
+        ]
+      ])
+      expect(warnLogs(logs)).toEqual([
+        `${BACKEND} GET /admin/operator-journey/applications has ${count} records for one linked-records search; read the first ${read} only`,
+        LIST_CUT('Legacy applications', count)
+      ])
+    })
+
+    // An accreditation naming `count` overseas sites, each held.
+    function accreditationWithSites(count) {
+      const ids = objectIds(count, '6650f1c2a1b2c3d4e5f60c')
+      serveVersioned(
+        'accreditations',
+        ACCREDITATION,
+        accreditationDocument({
+          accreditationOverseasSites: ids.map((id, i) => ({
+            overseasSiteId: { $oid: id },
+            orsId: `ORS-${i}`
+          }))
+        })
+      )
+      const held = records()
+      held['overseas-sites'] = ids.map((id, i) =>
+        row(id, { orsId: `ORS-${i}`, status: 'Active' })
+      )
+      const requests = useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(held)
+      })
+      return { ids, requests }
+    }
+
+    const sitesAsked = (requests) =>
+      requests.operatorJourney
+        .map((request) => new URL(request.url))
+        .filter(({ pathname }) => pathname.endsWith('/overseas-sites'))
+        .map(({ searchParams }) => searchParams.get('q'))
+        .toSorted()
+    const siteLinksInDocument = ($) =>
+      documentLinksOf($)
+        .map(([, href]) => href)
+        .filter((href) => href.startsWith('/operator-journey/overseas-sites/'))
+
+    test('looks up the first MOST_LOOKUPS_PER_LIST of an accreditation’s overseas sites only, in its panel and its document, and says so', async () => {
+      const count = MOST_LOOKUPS_PER_LIST + 1
+      const { ids, requests } = accreditationWithSites(count)
+
+      const { $ } = await get(ojHref('accreditations', ACCREDITATION))
+
+      const firstOnes = ids.slice(0, MOST_LOOKUPS_PER_LIST)
+      expect(sitesAsked(requests)).toEqual(firstOnes)
+      expect(panel($)[4]).toEqual([
+        'Overseas reprocessing sites',
+        firstOnes.map((_id, i) => `ORS-${i}`).join(' ')
+      ])
+      expect(panelMore($)).toEqual([
+        [
+          'Overseas reprocessing sites',
+          [`${count} records, showing the first ${MOST_LOOKUPS_PER_LIST}`]
+        ]
+      ])
+      // The document links the same first ones, and leaves the rest as
+      // text, neither linked nor "Not found".
+      expect(siteLinksInDocument($)).toEqual(
+        firstOnes.map((id) => ojHref('overseas-sites', id))
+      )
+      expect(documentText($)).toContain(
+        `"overseasSiteId": ObjectId("${ids.at(-1)}"),\n`
+      )
+      expect(bannerText($)).toBe('')
+      expect(warnLogs(logs)).toEqual([
+        LIST_CUT('Overseas reprocessing sites', count)
+      ])
+    })
+
+    test('looks up and links every one of exactly MOST_LOOKUPS_PER_LIST overseas sites of an accreditation, as the whole list', async () => {
+      const { ids, requests } = accreditationWithSites(MOST_LOOKUPS_PER_LIST)
+
+      const { $ } = await get(ojHref('accreditations', ACCREDITATION))
+
+      expect(sitesAsked(requests)).toEqual(ids)
+      expect(panel($)[4]).toEqual([
+        'Overseas reprocessing sites',
+        ids.map((_id, i) => `ORS-${i}`).join(' ')
+      ])
+      expect(siteLinksInDocument($)).toEqual(
+        ids.map((id) => ojHref('overseas-sites', id))
+      )
+      expect(panelMore($)).toEqual([])
+      expect(warnLogs(logs)).toEqual([])
+    })
+
+    test('looks up the first MOST_LOOKUPS_PER_LIST of an overseas site’s interim sites’ proposers only, and their Legacy applications, and says so in both rows', async () => {
+      const count = MOST_LOOKUPS_PER_LIST + 1
+      const ids = objectIds(count)
+      serveVersioned('overseas-sites', SITE, {
+        status: 'Active',
+        orsId: 'ORS-001',
+        interimSites: ids.map((id, i) => ({
+          siteNumber: `I-${i}`,
+          proposedByApplicationId: { $oid: id }
+        }))
+      })
+      const held = records()
+      held['applications'] = ids.map((id, i) =>
+        row(id, {
+          applicationType: 'Accreditation',
+          applicationReference: reference(i)
+        })
+      )
+      const requests = useLinkedRecords({
+        operatorJourney: operatorJourneyBackend(held),
+        legacy: legacyHolding(
+          ...ids.map((id, i) =>
+            storedApplication({
+              _id: { $oid: id },
+              applicationReference: reference(i)
+            })
+          )
+        )
+      })
+
+      const { $ } = await get(ojHref('overseas-sites', SITE))
+
+      const firstOnes = ids.slice(0, MOST_LOOKUPS_PER_LIST)
+      expect(
+        requests.operatorJourney
+          .map((request) => new URL(request.url))
+          .filter(({ pathname }) => pathname.endsWith('/applications'))
+          .map(({ searchParams }) => searchParams.get('q'))
+          .toSorted()
+      ).toEqual(firstOnes)
+      expect(legacyIdsAsked(requests)).toEqual(firstOnes)
+      const shown = `${count} records, showing the first ${MOST_LOOKUPS_PER_LIST}`
+      expect(panelMore($)).toEqual([
+        ['Interim sites proposed by', [shown]],
+        ['Legacy applications', [shown]]
+      ])
+      // The Legacy row says the cut it inherits from its base row, and logs
+      // no warn of its own: the base row logs it, once.
+      expect(warnLogs(logs)).toEqual([
+        LIST_CUT('Interim sites proposed by', count)
       ])
     })
   })

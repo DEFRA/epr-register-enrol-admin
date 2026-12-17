@@ -87,7 +87,8 @@ const isValid = (schema, value) =>
  * @typedef {{ text: string, href: string, row?: object }} LinkedRecord a
  *   record to link to; `row` is an Operator journey record's search row
  * @typedef {{ shown: number, total: number }} More a search that stopped
- *   at MOST_PAGES_PER_SEARCH: how many records it read, of how many
+ *   at MOST_PAGES_PER_SEARCH, or a list cut at MOST_LOOKUPS_PER_LIST: how
+ *   many records it read, of how many
  * @typedef {{ ok: true, records: LinkedRecord[], more?: More } | { ok: false }} Found
  * @typedef {object} Lookup
  * @property {string} key what it asks, the same for the same question
@@ -557,6 +558,10 @@ function lookupFor(spec, { field, value }, recordId) {
 const moreOf = (results) =>
   results.filter((result) => result.ok && result.more).map(({ more }) => more)
 
+// The ids at a spec's `except` path, which another row lists.
+const listedElsewhereOf = (spec, document) =>
+  new Set(spec.except ? valuesAt(document, spec.except).map(idOf) : [])
+
 // The lookups for one kind of linked record: by the values at its path, by
 // the record's own id, or by the ids of the records another kind found (a
 // kind that couldn't be looked up leaves this one unavailable too, and one
@@ -580,9 +585,7 @@ async function everyLookupOf(spec, document, id, resolve) {
   if (!spec.lookup) {
     return { lookups: [spec.fixed].filter(Boolean), more: [] }
   }
-  const listedElsewhere = new Set(
-    spec.except ? valuesAt(document, spec.except).map(idOf) : []
-  )
+  const listedElsewhere = listedElsewhereOf(spec, document)
   const values = spec.path
     ? valuesAt(document, spec.path)
         .filter((value) => !listedElsewhere.has(idOf(value)))
@@ -706,13 +709,30 @@ export function linkedRecordsPanel(specs, { document, id }, resolve, logger) {
   )
 }
 
+// The values at a spec's path the document looks up: the first
+// MOST_LOOKUPS_PER_LIST held, as the panel takes them, and every one another
+// row lists.
+function firstValuesAt(spec, document) {
+  const listedElsewhere = listedElsewhereOf(spec, document)
+  const held = valuesAt(document, spec.path).filter(isHeld)
+  const elsewhere = (value) => listedElsewhere.has(idOf(value))
+  return [
+    ...held
+      .filter((value) => !elsewhere(value))
+      .slice(0, MOST_LOOKUPS_PER_LIST),
+    ...held.filter(elsewhere)
+  ]
+}
+
 /**
  * Where the ids a document names link to (AC04), for documentLines and
  * jsonLines: each id found as its record's link, an id no record has marked
  * "Not found" (AC05), and an id that couldn't be looked up left as text.
  * An array's ids past the first MOST_LOOKUPS_PER_LIST it holds are left as
- * text, not looked up: the panel looks up the first ones too, and says it
- * shows the first ones only.
+ * text, not looked up: the panel looks up the same first ones, and says it
+ * shows the first ones only. As in the panel, an id another row lists (a
+ * conflict's kept application) is not one of them: it is linked wherever
+ * it is, as that row looks it up anyway.
  *
  * @param {LinkSpec[]} specs
  * @param {{ document: object, id: string }} record the record shown, its
@@ -726,23 +746,20 @@ export async function documentLinks(specs, { document, id }, resolve) {
   const named = specs.filter((spec) => spec.path && !spec.panelOnly)
   await Promise.all(
     named.flatMap((spec) =>
-      valuesAt(document, spec.path)
-        .filter(isHeld)
-        .slice(0, MOST_LOOKUPS_PER_LIST)
-        .map(async (value) => {
-          const result = await resolve(
-            lookupFor(spec, { field: spec.path, value }, id)
-          )
-          if (!result.ok) {
-            unavailable = true
-            return
-          }
-          const [record] = result.records
-          marks.set(
-            `${spec.path} ${idOf(value)}`,
-            record ? { href: record.href } : { notFound: true }
-          )
-        })
+      firstValuesAt(spec, document).map(async (value) => {
+        const result = await resolve(
+          lookupFor(spec, { field: spec.path, value }, id)
+        )
+        if (!result.ok) {
+          unavailable = true
+          return
+        }
+        const [record] = result.records
+        marks.set(
+          `${spec.path} ${idOf(value)}`,
+          record ? { href: record.href } : { notFound: true }
+        )
+      })
     )
   )
   return {

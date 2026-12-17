@@ -1644,8 +1644,8 @@ describe('Linked records (RA-755)', () => {
       ])
     })
 
-    test('looks up the first MOST_LOOKUPS_PER_LIST of an accreditation’s overseas sites only, in its panel and its document, and says so', async () => {
-      const count = MOST_LOOKUPS_PER_LIST + 1
+    // An accreditation naming `count` overseas sites, each held.
+    function accreditationWithSites(count) {
       const ids = objectIds(count, '6650f1c2a1b2c3d4e5f60c')
       serveVersioned(
         'accreditations',
@@ -1664,17 +1664,28 @@ describe('Linked records (RA-755)', () => {
       const requests = useLinkedRecords({
         operatorJourney: operatorJourneyBackend(held)
       })
+      return { ids, requests }
+    }
+
+    const sitesAsked = (requests) =>
+      requests.operatorJourney
+        .map((request) => new URL(request.url))
+        .filter(({ pathname }) => pathname.endsWith('/overseas-sites'))
+        .map(({ searchParams }) => searchParams.get('q'))
+        .toSorted()
+    const siteLinksInDocument = ($) =>
+      documentLinksOf($)
+        .map(([, href]) => href)
+        .filter((href) => href.startsWith('/operator-journey/overseas-sites/'))
+
+    test('looks up the first MOST_LOOKUPS_PER_LIST of an accreditation’s overseas sites only, in its panel and its document, and says so', async () => {
+      const count = MOST_LOOKUPS_PER_LIST + 1
+      const { ids, requests } = accreditationWithSites(count)
 
       const { $ } = await get(ojHref('accreditations', ACCREDITATION))
 
       const firstOnes = ids.slice(0, MOST_LOOKUPS_PER_LIST)
-      expect(
-        requests.operatorJourney
-          .map((request) => new URL(request.url))
-          .filter(({ pathname }) => pathname.endsWith('/overseas-sites'))
-          .map(({ searchParams }) => searchParams.get('q'))
-          .toSorted()
-      ).toEqual(firstOnes)
+      expect(sitesAsked(requests)).toEqual(firstOnes)
       expect(panel($)[4]).toEqual([
         'Overseas reprocessing sites',
         firstOnes.map((_id, i) => `ORS-${i}`).join(' ')
@@ -1687,13 +1698,9 @@ describe('Linked records (RA-755)', () => {
       ])
       // The document links the same first ones, and leaves the rest as
       // text, neither linked nor "Not found".
-      expect(
-        documentLinksOf($)
-          .map(([, href]) => href)
-          .filter((href) =>
-            href.startsWith('/operator-journey/overseas-sites/')
-          )
-      ).toEqual(firstOnes.map((id) => ojHref('overseas-sites', id)))
+      expect(siteLinksInDocument($)).toEqual(
+        firstOnes.map((id) => ojHref('overseas-sites', id))
+      )
       expect(documentText($)).toContain(
         `"overseasSiteId": ObjectId("${ids.at(-1)}"),\n`
       )
@@ -1701,6 +1708,23 @@ describe('Linked records (RA-755)', () => {
       expect(warnLogs(logs)).toEqual([
         LIST_CUT('Overseas reprocessing sites', count)
       ])
+    })
+
+    test('looks up and links every one of exactly MOST_LOOKUPS_PER_LIST overseas sites of an accreditation, as the whole list', async () => {
+      const { ids, requests } = accreditationWithSites(MOST_LOOKUPS_PER_LIST)
+
+      const { $ } = await get(ojHref('accreditations', ACCREDITATION))
+
+      expect(sitesAsked(requests)).toEqual(ids)
+      expect(panel($)[4]).toEqual([
+        'Overseas reprocessing sites',
+        ids.map((_id, i) => `ORS-${i}`).join(' ')
+      ])
+      expect(siteLinksInDocument($)).toEqual(
+        ids.map((id) => ojHref('overseas-sites', id))
+      )
+      expect(panelMore($)).toEqual([])
+      expect(warnLogs(logs)).toEqual([])
     })
 
     test('looks up the first MOST_LOOKUPS_PER_LIST of an overseas site’s interim sites’ proposers only, and their Legacy applications, and says so in both rows', async () => {
@@ -1749,6 +1773,8 @@ describe('Linked records (RA-755)', () => {
         ['Interim sites proposed by', [shown]],
         ['Legacy applications', [shown]]
       ])
+      // The Legacy row says the cut it inherits from its base row, and logs
+      // no warn of its own: the base row logs it, once.
       expect(warnLogs(logs)).toEqual([
         LIST_CUT('Interim sites proposed by', count)
       ])

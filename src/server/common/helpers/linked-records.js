@@ -32,6 +32,14 @@ const MANAGEMENT_BE = 'epr-register-enrol-management-be'
 // WorkItemQuery.MaxPageSize).
 const PAGE_SIZE = 100
 
+// The most pages one linked-records search reads in a request. Each page is a
+// count and a page query on the backend's store, which is the platform's
+// shared MongoDB, so one page view of a record with very many links must not
+// read them all (CDP noisy neighbour). 5 pages is 500 records a row, far
+// more than a record links to in practice; past that the row says it shows
+// the first ones only.
+export const MOST_PAGES_PER_SEARCH = 5
+
 // An id as each store holds it, as the backend's filters take it. Anything
 // else, such as an id masked with its section (an Operator journey
 // application's `details`), is looked up nowhere and not linked.
@@ -58,25 +66,29 @@ const isValid = (schema, value) =>
 /**
  * @typedef {{ text: string, href: string, row?: object }} LinkedRecord a
  *   record to link to; `row` is an Operator journey record's search row
- * @typedef {{ ok: true, records: LinkedRecord[] } | { ok: false }} Found
+ * @typedef {{ shown: number, total: number }} More a search that stopped
+ *   at MOST_PAGES_PER_SEARCH: how many records it read, of how many
+ * @typedef {{ ok: true, records: LinkedRecord[], more?: More } | { ok: false }} Found
  * @typedef {object} Lookup
  * @property {string} key what it asks, the same for the same question
  * @property {string} [name] the id it looks up, shown "Not found" when it finds nothing
  * @property {(context: { user: object, logger: import('pino').Logger }) => Promise<Found>} find
  */
 
-const found = (records) => ({ ok: true, records })
+const found = (records, more) => ({ ok: true, records, ...(more && { more }) })
 
 export const APPLICATIONS = 'applications'
 
 const typeOf = (value) => RECORD_TYPES.find((type) => type.value === value)
 
-// Every item a search has, page by page, never only the first page. The
+// Every item a search has, page by page, never only the first page, up to
+// MOST_PAGES_PER_SEARCH pages: a search with more pages than that stops
+// there and says so, with how many items it read of its total (`more`). The
 // search stops, as a failure, at a page that adds no record it hasn't sent
 // (an empty page before the total, or a backend ignoring the page asked
 // for) or once it has asked for every page the first page's size and total
 // make; it never loops for ever inside a request.
-async function allPages(fetchPage, totalOf, failure, logger) {
+async function allPages(fetchPage, totalOf, { upstream, noun }, logger) {
   const items = new Map()
   let lastPage = 1
   for (let page = 1; page <= lastPage; page++) {
@@ -96,8 +108,18 @@ async function allPages(fetchPage, totalOf, failure, logger) {
     if (page === 1) {
       lastPage = Math.ceil(total / result.page.items.length)
     }
+    if (page === MOST_PAGES_PER_SEARCH && page < lastPage) {
+      logger.warn(
+        `${upstream} has ${total} ${noun} for one linked-records search; read the first ${items.size} only`
+      )
+      return {
+        ok: true,
+        items: [...items.values()],
+        more: { shown: items.size, total }
+      }
+    }
   }
-  logger.error(failure)
+  logger.error(`${upstream} returned fewer ${noun} than its total`)
   return { ok: false }
 }
 
@@ -112,12 +134,15 @@ const everyRow = (type, criteria, logger, linkedBy) =>
         linkedBy
       ),
     (page) => page.totalItems,
-    `${BACKEND} GET ${type.path} returned fewer records than its total`,
+    { upstream: `${BACKEND} GET ${type.path}`, noun: 'records' },
     logger
   )
 
-const asRecords = (type, rows) =>
-  found(rows.map((row) => ({ ...recordLink(type, row), row })))
+const asRecords = (type, rows, more) =>
+  found(
+    rows.map((row) => ({ ...recordLink(type, row), row })),
+    more
+  )
 
 // At most one record: an id or a number names one record or none. More than
 // one is a response that does not add up.
@@ -174,7 +199,8 @@ export const operatorJourneyRecord = (typeValue) => (id) => {
  * One Operator journey record by its number (`registrationNumber`,
  * `accreditationNumber`), held exactly: the search matches a number by
  * "contains", ignoring case, so its rows are narrowed here to the one
- * holding it as it is, every page of them.
+ * holding it as it is, every page of them up to MOST_PAGES_PER_SEARCH.
+ * Past that, which row holds it exactly is not known, so it is a failure.
  *
  * @param {string} typeValue the record type
  * @param {string} field the number's field, in the search and its rows
@@ -191,6 +217,15 @@ export const operatorJourneyRecordByNumber = (typeValue, field) => (number) => {
         { q: number, searchFields: [field] },
         logger
       )
+      // Rows past the ones read could hold the number too: whether it names
+      // one record or more is not known, so it is not linked.
+      if (result.more) {
+        logger.error(
+          { record: { type: type.value } },
+          `${BACKEND} GET ${type.path} matched more records for one ${field} than one request reads`
+        )
+        return { ok: false }
+      }
       return result.ok
         ? atMostOne(
             type,
@@ -223,7 +258,7 @@ const operatorJourneyRecordsWhere = (typeValue, name, schema) => (value) => {
     key: `${typeValue} ${name}=${value}`,
     async find({ logger }) {
       const result = await everyRow(type, {}, logger, { name, value })
-      return result.ok ? asRecords(type, result.items) : result
+      return result.ok ? asRecords(type, result.items, result.more) : result
     }
   }
 }
@@ -339,7 +374,7 @@ const WORK_ITEM_FILTER = Joi.string()
  * `payload.accreditationReference`), `registrationNumber`
  * (`payload.registrationNumber` or `payload.registrationReference`) and
  * `operatorOrganisationId`. With no `archived` filter it leaves none out,
- * and every page of them is read.
+ * and every page of them is read, up to MOST_PAGES_PER_SEARCH.
  *
  * @param {'accreditationNumber' | 'registrationNumber' | 'operatorOrganisationId'} name
  * @returns {(value: string) => Lookup | undefined}
@@ -367,12 +402,16 @@ export const workItemsWhere = (name) => (value) => {
             { name, value }
           ),
         (page) => page.totalCount,
-        `${MANAGEMENT_BE} GET /work-items returned fewer work items than its total`,
+        { upstream: `${MANAGEMENT_BE} GET /work-items`, noun: 'work items' },
         logger
       )
       return result.ok
         ? found(
-            result.items.map(({ id }) => ({ text: id, href: workItemHref(id) }))
+            result.items.map(({ id }) => ({
+              text: id,
+              href: workItemHref(id)
+            })),
+            result.more
           )
         : result
     }
@@ -409,8 +448,11 @@ export const applicationsForWorkItem = operatorJourneyRecordsWhere(
 // How many lookups a page has in flight at once: every row and document
 // link still resolves, but a record with many links (an organisation's
 // applications, each with its Legacy Record page) asks for them a few at a
-// time, not all at once.
-const LOOKUPS_AT_ONCE = 5
+// time, not all at once. Each lookup is a query on the platform's shared
+// MongoDB, so one page view must not send an unbounded burst of them (CDP
+// noisy neighbour). A lookup reads its pages one after another, so this is
+// also the most backend calls the page has in flight.
+export const LOOKUPS_AT_ONCE = 5
 
 /**
  * Asks each question once per page, however many times the page asks it:
@@ -425,16 +467,24 @@ export function linkResolver(context) {
   const asked = new Map()
   const waiting = []
   let running = 0
+  // A lookup that finishes hands its slot straight to the next one waiting,
+  // so `running` never drops while one waits: a lookup asked for before the
+  // woken one runs cannot take the slot too.
   const ask = async (lookup) => {
-    if (running >= LOOKUPS_AT_ONCE) {
+    if (running < LOOKUPS_AT_ONCE) {
+      running++
+    } else {
       await new Promise((resolve) => waiting.push(resolve))
     }
-    running++
     try {
       return await lookup.find(context)
     } finally {
-      running--
-      waiting.shift()?.()
+      const next = waiting.shift()
+      if (next) {
+        next()
+      } else {
+        running--
+      }
     }
   }
   return (lookup) => {
@@ -491,23 +541,33 @@ function lookupFor(spec, { field, value }, recordId) {
   return (id !== undefined && spec.lookup(id)) || malformed(field, recordId)
 }
 
+// What the searches that stopped at MOST_PAGES_PER_SEARCH read, of their
+// totals.
+const moreOf = (results) =>
+  results.filter((result) => result.ok && result.more).map(({ more }) => more)
+
 // The lookups for one kind of linked record: by the values at its path, by
 // the record's own id, or by the ids of the records another kind found (a
-// kind that couldn't be looked up leaves this one unavailable too).
+// kind that couldn't be looked up leaves this one unavailable too, and one
+// whose search stopped at MOST_PAGES_PER_SEARCH leaves this one as short:
+// its `more`).
 async function lookupsOf(spec, document, id, resolve) {
   if (spec.via) {
-    const bases = await lookupsOf(spec.via, document, id, resolve)
-    const results = await Promise.all(bases.map(resolve))
-    return results.flatMap((result, i) =>
-      result.ok
-        ? result.records.map(({ row }) =>
-            lookupFor(spec, { field: 'id', value: row.id }, id)
-          )
-        : [bases[i]]
-    )
+    const base = await lookupsOf(spec.via, document, id, resolve)
+    const results = await Promise.all(base.lookups.map(resolve))
+    return {
+      lookups: results.flatMap((result, i) =>
+        result.ok
+          ? result.records.map(({ row }) =>
+              lookupFor(spec, { field: 'id', value: row.id }, id)
+            )
+          : [base.lookups[i]]
+      ),
+      more: [...base.more, ...moreOf(results)]
+    }
   }
   if (!spec.lookup) {
-    return [spec.fixed].filter(Boolean)
+    return { lookups: [spec.fixed].filter(Boolean), more: [] }
   }
   const listedElsewhere = new Set(
     spec.except ? valuesAt(document, spec.except).map(idOf) : []
@@ -517,8 +577,18 @@ async function lookupsOf(spec, document, id, resolve) {
         .filter((value) => !listedElsewhere.has(idOf(value)))
         .map((value) => ({ field: spec.path, value }))
     : [{ field: 'id', value: id }]
-  return values.map((held) => lookupFor(spec, held, id)).filter(Boolean)
+  return {
+    lookups: values.map((held) => lookupFor(spec, held, id)).filter(Boolean),
+    more: []
+  }
 }
+
+const count = (n) => n.toLocaleString('en-GB')
+
+// What a row says when it shows only the first records of a search that
+// stopped at MOST_PAGES_PER_SEARCH: never a short list as if it were whole.
+const moreText = ({ shown, total }) =>
+  `${count(total)} records, showing the first ${count(shown)}`
 
 /**
  * @typedef {object} PanelRow
@@ -526,6 +596,8 @@ async function lookupsOf(spec, document, id, resolve) {
  * @property {{ text: string, href: string }[]} links the records found
  * @property {string[]} notFound the ids it names that no record has (AC05)
  * @property {boolean} unavailable some of it couldn't be looked up
+ * @property {string[]} more what it says when it shows only the first
+ *   records a search found
  * @property {string} [absent] what it says instead of None
  */
 
@@ -550,10 +622,11 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
             links: [],
             notFound: [],
             unavailable: false,
+            more: [],
             absent: spec.absent
           }
         }
-        const lookups = await lookupsOf(spec, document, id, resolve)
+        const { lookups, more } = await lookupsOf(spec, document, id, resolve)
         const results = await Promise.all(lookups.map(resolve))
         const links = new Map()
         results
@@ -577,7 +650,8 @@ export function linkedRecordsPanel(specs, { document, id }, resolve) {
                 .map(({ name }) => name)
             )
           ],
-          unavailable: results.some(({ ok }) => !ok)
+          unavailable: results.some(({ ok }) => !ok),
+          more: [...more, ...moreOf(results)].map(moreText)
         }
       })
   )

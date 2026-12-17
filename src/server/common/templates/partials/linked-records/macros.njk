@@ -4,9 +4,10 @@
   The Linked records panel (RA-755): each kind of record this one links to,
   directly, with a link to each record found, each id no record has as plain
   text marked "Not found" (AC05), and "Unavailable" when it couldn't be
-  looked up (the page's banner says so too).
+  looked up (the page's banner says so too). A row showing only the first
+  records of a search too long to read in one request says so (`more`).
 
-  @param {{ key: string, links: { text: string, href: string }[], notFound: string[], unavailable: boolean, absent?: string }[]} rows
+  @param {{ key: string, links: { text: string, href: string }[], notFound: string[], unavailable: boolean, more: string[], absent?: string }[]} rows
 #}
 {% macro linkedRecordsPanel(rows) %}
   <section class="app-panel app-panel--details" data-testid="linked-records" aria-labelledby="linked-records-heading">
@@ -26,6 +27,9 @@
                 {%- endfor -%}
               </ul>
             {%- endif -%}
+            {%- for text in row.more -%}
+              <p class="govuk-body-s govuk-!-margin-bottom-0" data-testid="linked-records-more">{{ text }}</p>
+            {%- endfor -%}
             {%- if row.unavailable -%}
               <span class="govuk-hint govuk-!-margin-bottom-0">Unavailable</span>
             {%- elif not row.links.length and not row.notFound.length -%}

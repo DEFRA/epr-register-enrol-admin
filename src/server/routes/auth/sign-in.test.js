@@ -114,6 +114,18 @@ describe('Signing in', () => {
         $('.govuk-header, .govuk-phase-banner, .govuk-footer')
       ).toHaveLength(3)
     })
+
+    test('the footer links to Privacy and Cookies, not to the GOV.UK accessibility statement', async () => {
+      const $ = cheerio.load((await get('/auth/sign-in')).payload)
+      const footerLinks = $('.govuk-footer__meta .govuk-footer__inline-list a')
+        .map((_, link) => $(link).text().trim())
+        .get()
+
+      expect(footerLinks).toEqual(['Privacy', 'Cookies'])
+      expect(
+        $('.govuk-footer a:contains("Accessibility statement")')
+      ).toHaveLength(0)
+    })
   })
 
   describe('with Entra ID', () => {

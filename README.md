@@ -111,7 +111,7 @@ All npm scripts are in [package.json](package.json); `npm run` lists them.
 | [Publish](.github/workflows/publish.yml)                       | Every merge to `main` | Tests, builds and publishes the image CDP deploys, SonarCloud scan                 |
 | [Publish Hot Fix](.github/workflows/publish-hotfix.yml)        | Started by hand       | As Publish, from a hotfix branch                                                   |
 
-Deployments to each environment are made from the [CDP Portal](https://portal.cdp-int.defra.cloud). Dependabot raises grouped dependency updates weekly ([config](.github/dependabot.yml)).
+Deployments to each environment are made from the [CDP Portal](https://portal.cdp-int.defra.cloud). Each deploy to test runs the [smoke tests](https://github.com/DEFRA/epr-register-enrol-admin-tests) against it automatically, set under the service's Automations > Test runs in the Portal; a failing run posts to the #epr-register-enrol-team-alerts-non-prod Slack channel, and every run and its report is on the [suite's Portal page](https://portal.cdp-int.defra.cloud/test-suites/epr-register-enrol-admin-tests) (RA-890). Dependabot raises grouped dependency updates weekly ([config](.github/dependabot.yml)).
 
 ## Platform notes
 

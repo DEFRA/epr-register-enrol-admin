@@ -261,13 +261,13 @@ describe('RA-739: #buildAddOverseasSiteSummary', () => {
         filename: 'bes-evidence.pdf',
         scanStatus: 'Clean',
         validFrom: '01 Jan 2027',
-        expiryDate: '31 Dec 2028'
+        validTo: '31 Dec 2028'
       }),
       expect.objectContaining({
         filename: 'bes-pending.pdf',
         scanStatus: 'Pending',
         validFrom: EM_DASH,
-        expiryDate: EM_DASH
+        validTo: EM_DASH
       })
     ])
   })

@@ -195,7 +195,7 @@ function besFileViewModel(file) {
   return {
     ...fileViewModel(file),
     validFrom: formatDateShortGds(file?.besEvidenceValidFromDate) || EM_DASH,
-    expiryDate: formatDateShortGds(file?.besEvidenceExpiryDate) || EM_DASH
+    validTo: formatDateShortGds(file?.besEvidenceExpiryDate) || EM_DASH
   }
 }
 

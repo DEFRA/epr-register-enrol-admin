@@ -195,6 +195,7 @@ function besFileViewModel(file) {
   return {
     ...fileViewModel(file),
     validFrom: formatDateShortGds(file?.besEvidenceValidFromDate) || EM_DASH,
+    // Display-only rename: the backend field is still `besEvidenceExpiryDate`.
     validTo: formatDateShortGds(file?.besEvidenceExpiryDate) || EM_DASH
   }
 }

@@ -4,6 +4,7 @@ import { http, passthrough } from 'msw'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { statusCodes } from '#/server/common/constants/status-codes.js'
+import { createLogger } from '#/server/common/helpers/logging/logger.js'
 import { mswServer } from '#/test-helpers/msw-server.js'
 
 describe('Starting the application', () => {
@@ -36,5 +37,20 @@ describe('Starting the application', () => {
     process.emit('unhandledRejection', new Error('nobody caught this'))
 
     expect(process.exitCode).toBe(1)
+  })
+
+  test('an unhandled promise rejection is logged without its message', () => {
+    const logError = vi.spyOn(createLogger(), 'error')
+
+    process.emit('unhandledRejection', new Error('Jane Smith'))
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({ type: 'Error' })
+      }),
+      'Unhandled rejection'
+    )
+    expect(JSON.stringify(logError.mock.calls)).not.toContain('Jane')
+    logError.mockRestore()
   })
 })

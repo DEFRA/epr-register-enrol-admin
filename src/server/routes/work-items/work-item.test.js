@@ -1488,6 +1488,46 @@ describe('Viewing a case management work item', () => {
       )
     })
 
+    // RA-932: "Valid to", beside "Valid from", as re-accreditation and
+    // management-fe word it; not "Expiry date".
+    test("shows an add overseas site work item's BES evidence with its Valid from and Valid to dates", async () => {
+      useFakeWorkItem({
+        workItem: () =>
+          HttpResponse.json(
+            workItemResponse(
+              { typeId: 'add-overseas-site' },
+              {
+                site: {
+                  siteName: 'Rotterdam Reprocessing BV',
+                  besEvidence: {
+                    files: [
+                      {
+                        filename: 'bes-evidence.pdf',
+                        scanStatus: 'Clean',
+                        besEvidenceValidFromDate: '2027-01-01',
+                        besEvidenceExpiryDate: '2028-12-31'
+                      }
+                    ]
+                  }
+                }
+              }
+            )
+          )
+      })
+
+      const { $ } = await get(PAGE)
+
+      expect(text($, '[data-testid="app-detail-document-valid-from"]')).toBe(
+        'Valid from: 01 Jan 2027'
+      )
+      expect(text($, '[data-testid="app-detail-document-valid-to"]')).toBe(
+        'Valid to: 31 Dec 2028'
+      )
+      expect($('[data-testid="app-detail-document-expiry-date"]')).toHaveLength(
+        0
+      )
+    })
+
     test('shows a document with no scan status as missing it, and logs it', async () => {
       useFakeWorkItem({
         workItem: () =>

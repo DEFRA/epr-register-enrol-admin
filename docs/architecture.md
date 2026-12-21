@@ -19,7 +19,7 @@ flowchart LR
       logging["Logging sidecar"]
     end
     squid["Squid proxy<br/>shared, domain allowlist"]
-    stub["epr-register-enrol-entra-stub<br/>dev and test"]
+    stub["epr-register-enrol-entra-stub<br/>dev, test and perf-test"]
     redis[("Redis, shared<br/>sessions only, 4 hour TTL")]
     backend["epr-register-enrol-backend<br/>Accreditation API, /admin/*"]
     mgmt["epr-register-enrol-management-be<br/>Case Management API"]
@@ -45,7 +45,7 @@ flowchart LR
 | Part                             | What it does for the Admin UI                                                                                                                                                                                                                                                                                                                  |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CDP nginx proxy and SSL sidecar  | Every request passes through CDP's shared nginx proxy, then the SSL sidecar in the task, before it reaches the Admin UI.                                                                                                                                                                                                                       |
-| Microsoft Entra ID               | Signs users in. Only users with the app role `Waste.SupportUser.ReadOnly` (group `AG-EPR-SUPPORT`) get in. Prod uses the Defra tenant and ext-test the Defra Dev tenant. Dev and test sign in through the Entra stub instead, which the Admin UI calls inside CDP, not through the proxy.                                                      |
+| Microsoft Entra ID               | Signs users in. Only users with the app role `Waste.SupportUser.ReadOnly` (group `AG-EPR-SUPPORT`) get in. Prod uses the Defra tenant and ext-test the Defra Dev tenant. Dev, test and perf-test sign in through the Entra stub instead, which the Admin UI calls inside CDP, not through the proxy.                                           |
 | Redis                            | Holds the session: who is signed in and the sign-in state. Nothing else is cached. Sessions expire after 4 hours, or 20 minutes idle.                                                                                                                                                                                                          |
 | epr-register-enrol-backend       | Accreditations, accreditation applications (operator journey and Legacy), registrations, organisations, overseas sites and payments, from its `/admin/*` read endpoints.                                                                                                                                                                       |
 | epr-register-enrol-management-be | Case management work items, read on behalf of the signed-in user.                                                                                                                                                                                                                                                                              |

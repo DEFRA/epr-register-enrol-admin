@@ -16,7 +16,7 @@ not built yet: the rules below are for when they are.
 | Dev         | `defra-stub`                   | Real, deployed                                                                                   | Allowed            |
 | Test        | `defra-stub`                   | Real, deployed                                                                                   | Allowed            |
 | Ext-test    | `defra-dev`                    | Real, deployed. As close to production as possible                                               | Allowed            |
-| Perf-test   | `defra-stub`                   | TBC                                                                                              | TBC                |
+| Perf-test   | `defra-stub`                   | Real, deployed                                                                                   | Allowed            |
 | Prod        | `defra-prod`, and nothing else | Real, deployed                                                                                   | Refused            |
 
 Local development against real backends: the umbrella repo's `compose.yml`
@@ -37,17 +37,13 @@ The Admin UI calls `epr-register-enrol-backend` as itself, signed with HMAC
 | Dev         | `epr-register-enrol-backend` in dev                               | The dev backend's `AUTH_SHARED_SECRET__ADMIN` |
 | Test        | `epr-register-enrol-backend` in test                              | The test backend's                            |
 | Ext-test    | `epr-register-enrol-backend` in ext-test                          | The ext-test backend's                        |
-| Perf-test   | TBC                                                               | TBC                                           |
+| Perf-test   | `epr-register-enrol-backend` in perf-test                         | The perf-test backend's                       |
 | Prod        | `epr-register-enrol-backend` in prod                              | The prod backend's                            |
 
 Each deployed environment needs `BACKEND_URL` set in `cdp-app-config` and the
 secret added in the CDP portal (secrets: RA-799). Every deployed environment
 refuses to start without either. Only local may leave the secret empty, which
-sends unsigned calls that only a fake backend accepts. Perf-test's values are
-still TBC, so the Admin UI will not start in perf-test until `BACKEND_URL`,
-`BACKEND_API_SHARED_SECRET`, `MANAGEMENT_API_URL` and
-`MANAGEMENT_API_SHARED_SECRET` are all set there: set them before deploying
-it to perf-test.
+sends unsigned calls that only a fake backend accepts.
 
 ## Calling the Case Management API
 
@@ -63,13 +59,12 @@ secret.
 | Dev         | `epr-register-enrol-management-be` in dev                         | The dev management-be's `AUTH_SHARED_SECRET__ADMIN_UI` |
 | Test        | `epr-register-enrol-management-be` in test                        | The test management-be's                               |
 | Ext-test    | `epr-register-enrol-management-be` in ext-test                    | The ext-test management-be's                           |
-| Perf-test   | TBC                                                               | TBC                                                    |
+| Perf-test   | `epr-register-enrol-management-be` in perf-test                   | The perf-test management-be's                          |
 | Prod        | `epr-register-enrol-management-be` in prod                        | The prod management-be's                               |
 
 Every deployed environment refuses to start without either. Only local may
 leave the secret empty, which sends unsigned calls that only management-be
-running in Development accepts. As above, perf-test needs both of these, and
-both Accreditation API values, before the Admin UI is deployed there.
+running in Development accepts.
 
 ## Signing in
 

@@ -167,9 +167,14 @@ describe('Searching case management work items', () => {
         'Assigned',
         'Archived'
       ])
+      // Case management's Application type filter (RA-947 AC01): New ORS
+      // covers adding a registered ORS to an accreditation too.
       expect(labels($, 'typeId')).toEqual([
         'Re-accreditation',
-        'Add overseas site'
+        'New ORS',
+        'Update ORS',
+        'Withdraw ORS',
+        'Upgrade tonnage'
       ])
       expect(labels($, 'nation')).toEqual([
         'England',
@@ -303,7 +308,7 @@ describe('Searching case management work items', () => {
         'Status push',
         'Not known'
       ])
-      expect(tableRows($, 'results')[0][6]).toBe('Updated Not checked')
+      expect(tableRows($, 'results')[0][7]).toBe('Updated Not checked')
       expect(errorLogs()).toEqual([
         {
           level: 'error',
@@ -349,6 +354,52 @@ describe('Searching case management work items', () => {
         ['pageSize', '50'],
         ['sort', 'last-modified'],
         ['dir', 'desc']
+      ])
+    })
+
+    test.each([
+      ['re-accreditation', ['re-accreditation']],
+      ['new-ors', ['add-new-overseas-site', 'add-overseas-site']],
+      ['update-ors', ['update-overseas-site']],
+      ['withdraw-ors', ['withdraw-overseas-site']],
+      ['tonnage-band-upgrade', ['upgrade-tonnage-band']]
+    ])(
+      'sends work item type %s to management-be as the typeIds it stands for (RA-947)',
+      async (type, typeIds) => {
+        const requests = useFakeCaseManagement()
+
+        await get(`/work-items?typeId=${type}`)
+
+        expect(
+          new URL(requests.workItems[0].url).searchParams.getAll('typeId')
+        ).toEqual(typeIds)
+      }
+    )
+
+    test('sends every typeId of the work item types ticked, once each, and shows each type ticked and as a tag (RA-947)', async () => {
+      const requests = useFakeCaseManagement()
+
+      const { $ } = await get(
+        '/work-items?typeId=tonnage-band-upgrade&typeId=new-ors&typeId=re-accreditation'
+      )
+
+      expect(
+        new URL(requests.workItems[0].url).searchParams.getAll('typeId')
+      ).toEqual([
+        'upgrade-tonnage-band',
+        'add-new-overseas-site',
+        'add-overseas-site',
+        're-accreditation'
+      ])
+      expect(checked($, 'typeId')).toEqual([
+        're-accreditation',
+        'new-ors',
+        'tonnage-band-upgrade'
+      ])
+      expect(selectedTags($).map((tag) => tag.text)).toEqual([
+        'Remove work item type Upgrade tonnage',
+        'Remove work item type New ORS',
+        'Remove work item type Re-accreditation'
       ])
     })
 
@@ -444,6 +495,8 @@ describe('Searching case management work items', () => {
       ],
       ['stateId=Not%20A%20State', 'Select states from the list'],
       ['typeId=registration', 'Select work item types from the list'],
+      // A work item type, not one of the filter's options (RA-947).
+      ['typeId=add-overseas-site', 'Select work item types from the list'],
       ['nation=Mars', 'Select nations from the list'],
       ['material=gold', 'Select materials from the list'],
       ['assigned=maybe', 'Select assigned or unassigned from the list'],
@@ -567,7 +620,7 @@ describe('Searching case management work items', () => {
   })
 
   describe('the results (AC11, AC19)', () => {
-    test('show the work item ID, application reference, organisation (its name in full), state, assignee and last changed date', async () => {
+    test('show the work item ID, application reference, type, organisation (its name in full), state, assignee and last changed date', async () => {
       useFakeCaseManagement({
         workItems: () => workItemsPage([workItem()])
       })
@@ -582,6 +635,7 @@ describe('Searching case management work items', () => {
       ).toEqual([
         'Work item ID',
         'Application reference',
+        'Type',
         'Organisation',
         'State',
         'Assignee',
@@ -592,6 +646,7 @@ describe('Searching case management work items', () => {
         [
           '3f9a1c2e-4b5d-4e6f-8a7b-9c0d1e2f3a4b',
           'AP27EA500112ABPL',
+          'Re-accreditation',
           'Calder Valley Recycling Ltd 500112',
           'Updated (assessment-in-progress)',
           'M***** C*********',
@@ -637,7 +692,7 @@ describe('Searching case management work items', () => {
 
       const { $ } = await get('/work-items')
 
-      expect(tableRows($, 'results')[0][4]).toBe(shown)
+      expect(tableRows($, 'results')[0][5]).toBe(shown)
     })
 
     test('show a re-accreditation work item field that is missing as missing, and log it', async () => {
@@ -657,7 +712,8 @@ describe('Searching case management work items', () => {
 
       const { $ } = await get('/work-items')
 
-      expect(tableRows($, 'results')[0].slice(1, 3)).toEqual([
+      const [, reference, , organisation] = tableRows($, 'results')[0]
+      expect([reference, organisation]).toEqual([
         'Missing from work item',
         'Missing from work item Missing from work item'
       ])
@@ -693,6 +749,7 @@ describe('Searching case management work items', () => {
       expect(tableRows($, 'results')[0]).toEqual([
         workItem().id,
         'None',
+        'Add registered ORS to accreditation',
         'No name No ID',
         'Not started (submitted)',
         'M***** C*********',
@@ -703,6 +760,67 @@ describe('Searching case management work items', () => {
       expect(errorLogs()).toEqual([])
     })
 
+    // RA-947 AC02: each in-year change type with Case management's label for
+    // it; an ORS change's from its site's approved flag (site.selected), as
+    // management-be's read-only list sends it.
+    test.each([
+      [
+        'add-overseas-site',
+        { selected: false },
+        'Add registered ORS to accreditation'
+      ],
+      ['add-new-overseas-site', { selected: false }, 'New registered ORS'],
+      ['add-new-overseas-site', { selected: true }, 'New approved ORS'],
+      ['add-new-overseas-site', undefined, 'New registered ORS'],
+      ['update-overseas-site', { selected: false }, 'Update registered ORS'],
+      ['update-overseas-site', { selected: true }, 'Update approved ORS'],
+      ['update-overseas-site', undefined, 'Update approved ORS'],
+      ['withdraw-overseas-site', { selected: true }, 'Withdraw approved ORS'],
+      ['upgrade-tonnage-band', undefined, 'Upgrade tonnage']
+    ])(
+      'show work item type %s with site %o as %s, and check it against nothing in Legacy',
+      async (typeId, site, label) => {
+        const requests = useFakeCaseManagement({
+          workItems: () =>
+            workItemsPage([
+              workItem(
+                { typeId, stateId: 'submitted' },
+                { applicationReference: 'IYC26000001', site }
+              )
+            ])
+        })
+
+        const { $ } = await get('/work-items')
+
+        expect(tableRows($, 'results')[0]).toEqual([
+          workItem().id,
+          'IYC26000001',
+          label,
+          'Calder Valley Recycling Ltd 500112',
+          'Not started (submitted)',
+          'M***** C*********',
+          '18 Nov 2026 10:00',
+          'Not checked for this work item type'
+        ])
+        expect(requests.statuses).toEqual([])
+        expect(errorLogs()).toEqual([])
+      }
+    )
+
+    test('show a work item type the Admin UI does not know by its type ID', async () => {
+      useFakeCaseManagement({
+        workItems: () => workItemsPage([workItem({ typeId: 'mystery-type' })])
+      })
+
+      const { $ } = await get('/work-items')
+
+      const [, , type, , , , , legacy] = tableRows($, 'results')[0]
+      expect([type, legacy]).toEqual([
+        'mystery-type',
+        'Not checked for this work item type'
+      ])
+    })
+
     test('log a re-accreditation work item in a state the state list does not have', async () => {
       useFakeCaseManagement({
         workItems: () => workItemsPage([workItem({ stateId: 'retired-state' })])
@@ -710,8 +828,8 @@ describe('Searching case management work items', () => {
 
       const { $ } = await get('/work-items')
 
-      expect(tableRows($, 'results')[0][3]).toBe('retired-state')
-      expect(tableRows($, 'results')[0][6]).toBe('Updated Not checked')
+      expect(tableRows($, 'results')[0][4]).toBe('retired-state')
+      expect(tableRows($, 'results')[0][7]).toBe('Updated Not checked')
       expect(errorLogs()).toEqual([
         {
           level: 'error',
@@ -888,7 +1006,7 @@ describe('Searching case management work items', () => {
       expect(text($, '.app-results-heading')).toBe(
         '3 work items Most recently changed first'
       )
-      expect(tableRows($, 'results').map((row) => [row[0], row[5]])).toEqual([
+      expect(tableRows($, 'results').map((row) => [row[0], row[6]])).toEqual([
         [workItem().id, '20 Nov 2026 09:30'],
         [ID_2, '18 Nov 2026 10:00'],
         [ID_3, '1 Oct 2026 09:00']
@@ -1008,8 +1126,8 @@ describe('Searching case management work items', () => {
       )
       expect(labels($, 'stateId')).toEqual(['updated'])
       expect($('[data-testid="state-mapping"]')).toHaveLength(0)
-      expect(tableRows($, 'results')[0][3]).toBe('assessment-in-progress')
-      expect(tableRows($, 'results')[0][6]).toBe('Updated Not checked')
+      expect(tableRows($, 'results')[0][4]).toBe('assessment-in-progress')
+      expect(tableRows($, 'results')[0][7]).toBe('Updated Not checked')
       expect(errorLogs().map(({ message }) => message)).toEqual([
         'epr-register-enrol-management-be GET /work-items/re-accreditation/states returned 500'
       ])
@@ -1036,7 +1154,7 @@ describe('Searching case management work items', () => {
         'Not pushed',
         'Not pushed'
       ])
-      expect(tableRows($, 'results')[0][6]).toBe('Updated Not checked')
+      expect(tableRows($, 'results')[0][7]).toBe('Updated Not checked')
       expect(errorLogs().map(({ message }) => message)).toEqual([
         'epr-register-enrol-backend GET /admin/case-management-status-mapping returned 500'
       ])

@@ -189,12 +189,13 @@ const stateNamesOf = (states) =>
   new Map(states.ok ? states.states.map((s) => [s.id, s.displayName]) : [])
 
 // The Regulator view of a type the Admin UI knows; a type it doesn't know has
-// only a notice (coreDetails logs the type at error). `visible` is the work
+// only a notice (coreDetails logs the type at error), as does a type it knows
+// that has no Regulator view yet (work-item-types.js). `visible` is the work
 // item as stored, less any hidden notes, unmasked: the site address parts that
 // only repeat another part are found on the stored values, as masked ones can
 // collide, and dropped before masking.
 function regulatorFor(type, { visible, stateNames, priorYear, tab }, logger) {
-  if (!type) {
+  if (!type?.buildApplicationSummary) {
     return { typeUnsupported: true }
   }
   return regulatorViewOrFailure(

@@ -16,6 +16,16 @@
  * states are one set here, which management-fe declares in
  * re-accreditation-decision-metadata.js and add-overseas-site's
  * application-summary.js.
+ *
+ * RA-947 adds Case management's other in-year change types, from
+ * management-fe origin/main da42f75's add-new-overseas-site,
+ * update-overseas-site, withdraw-overseas-site and upgrade-tonnage-band
+ * module.js (`displayName`, `describeRequestType`), so the work items list
+ * labels them and their core details and Linked records find their
+ * references. Each reads its references where add-ORS does (management-be's
+ * in-year change payloads share those fields) and has add-ORS's tabs. A type
+ * with no `buildApplicationSummary` has no Regulator view yet: the page says
+ * so, as for a type the Admin UI doesn't know, but nothing is logged.
  */
 import { buildAddOverseasSiteHeader } from './add-overseas-site-case-header.js'
 import { buildAddOverseasSiteSummary } from './add-overseas-site-summary.js'
@@ -25,6 +35,7 @@ import {
   APPLICATION_SUMMARY_TAB_KEY,
   DEFAULT_CASE_TAB_KEYS
 } from './case-header.js'
+import { describeOrsRequestType } from './ors-request-type.js'
 import { RE_ACCREDITATION } from '#/server/common/helpers/case-management.js'
 
 export const STATE_APPROVED = 'approved'
@@ -42,6 +53,33 @@ export const APPROVED_STATE_IDS = new Set([
   STATE_APPROVED,
   STATE_APPROVED_PENDING_CONTACT
 ])
+
+// Where every in-year change type's payload names its accreditation,
+// registration and operator application, as add-ORS's does (see below).
+const IN_YEAR_CHANGE_REFERENCES = {
+  accreditation: 'accreditationReference',
+  registration: 'registrationReference',
+  application: 'accreditationApplicationId'
+}
+
+// The in-year change types RA-947 adds, labelled as management-fe labels them.
+// Their Regulator view comes later (RA-947 T3, T4).
+const OTHER_IN_YEAR_CHANGES = {
+  'add-new-overseas-site': {
+    displayName: 'New registered ORS',
+    // "New approved ORS" or "New registered ORS".
+    describeRequestType: (payload) => describeOrsRequestType('New', payload)
+  },
+  'update-overseas-site': {
+    displayName: 'Update ORS',
+    // management-fe: only an approved ORS could be updated before registered
+    // ones (RA-683), and management-be fills a missing flag as approved.
+    describeRequestType: (payload) =>
+      describeOrsRequestType('Update', payload, { approvedWhenUnknown: true })
+  },
+  'withdraw-overseas-site': { displayName: 'Withdraw approved ORS' },
+  'upgrade-tonnage-band': { displayName: 'Upgrade tonnage' }
+}
 
 // Built once, on first use rather than as this module loads: case-header.js,
 // which DEFAULT_CASE_TAB_KEYS comes from, imports this module, so it is still
@@ -81,12 +119,19 @@ const types = () => {
       // backend's change request push sends its `ApplicationId` as
       // `accreditationApplicationId`, and keeps the work item's id on the
       // change request, not on the application.
-      references: {
-        accreditation: 'accreditationReference',
-        registration: 'registrationReference',
-        application: 'accreditationApplicationId'
-      }
-    }
+      references: IN_YEAR_CHANGE_REFERENCES
+    },
+    ...Object.fromEntries(
+      Object.entries(OTHER_IN_YEAR_CHANGES).map(([typeId, type]) => [
+        typeId,
+        {
+          ...type,
+          hasProcessingType: false,
+          caseTabs: [APPLICATION_SUMMARY_TAB_KEY, APPLICATION_HISTORY_TAB_KEY],
+          references: IN_YEAR_CHANGE_REFERENCES
+        }
+      ])
+    )
   }
   return built
 }

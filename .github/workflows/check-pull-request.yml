@@ -10,6 +10,11 @@ on:
       - synchronize
       - ready_for_review
 
+# A new push cancels this PR's run for the outdated commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pr-validator:
     name: Run Pull Request Checks

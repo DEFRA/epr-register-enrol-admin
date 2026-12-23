@@ -101,6 +101,8 @@ npm run git:pre-commit-hook
 
 This runs the security audit (fails on high vulnerabilities), format check, lint, and the tests with coverage (100% required). The husky pre-commit hook runs it on every commit. CI runs the same checks, and also builds the front end, runs the SonarCloud scan and builds the Docker image.
 
+While working, `npm run test:quick` runs the tests without coverage, which is faster.
+
 All npm scripts are in [package.json](package.json); `npm run` lists them.
 
 ## CI and deployment

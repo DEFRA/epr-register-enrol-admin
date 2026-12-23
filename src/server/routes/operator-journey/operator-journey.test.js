@@ -680,9 +680,12 @@ describe('Viewing an Operator journey record', () => {
         'Status',
         'Approved Changed 20 Oct 2026, 10:00'
       ])
-      expect(backend.documents.slice(1)).toEqual([
-        '6650f1c2a1b2c3d4e5f60a04',
-        '6650f1c2a1b2c3d4e5f60a02'
+      // Both documents, each once. The route fetches them together and
+      // keeps its results in its own order, so the order the requests
+      // reach the backend in varies from machine to machine.
+      expect(backend.documents.slice(1).toSorted()).toEqual([
+        '6650f1c2a1b2c3d4e5f60a02',
+        '6650f1c2a1b2c3d4e5f60a04'
       ])
       expect(viewAudits().at(-1).context).toEqual({
         recordType: 'accreditations',

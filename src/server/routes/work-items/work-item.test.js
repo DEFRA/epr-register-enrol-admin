@@ -697,12 +697,11 @@ describe('Viewing a case management work item', () => {
           ['Accreditation', 'A26EX5001120001PL'],
           ['Registration', 'R26EX5001120001PL']
         ])
-        // Upgrade tonnage's Regulator view comes later in RA-947 (T4): until
-        // then the page says there is none, without logging it. The ORS
-        // types' is in work-item-ors-changes.test.js.
-        expect($('[data-testid="regulator-view-unsupported"]')).toHaveLength(
-          typeId === 'upgrade-tonnage-band' ? 1 : 0
-        )
+        // Every in-year change type has a Regulator view: the ORS types' is
+        // in work-item-ors-changes.test.js, Upgrade tonnage's in
+        // work-item-upgrade-tonnage-band.test.js.
+        expect($('[data-testid="regulator-view-unsupported"]')).toHaveLength(0)
+        expect($('[data-testid="regulator-view"]')).toHaveLength(1)
         expect(requests.statuses).toEqual([])
         expect(errorLogs()).toEqual([])
       }

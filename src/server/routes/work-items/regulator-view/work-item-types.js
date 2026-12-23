@@ -22,14 +22,11 @@
  * update-overseas-site, withdraw-overseas-site and upgrade-tonnage-band
  * module.js (`displayName`, `describeRequestType`), so the work items list
  * labels them and their core details and Linked records find their
- * references, and the ORS types (new, update, withdraw) their
- * `buildCaseHeader` and `buildApplicationSummary`, each picking its summary
- * template by `summaryLayout`. Each reads its references where add-ORS does
+ * references, and their `buildCaseHeader` and `buildApplicationSummary`,
+ * each picking its summary template by `summaryLayout`. Each reads its references where add-ORS does
  * (management-be's in-year change payloads share those fields) and has
  * add-ORS's tabs, not management-fe's Accreditation summary and Related change
- * applications. A type
- * with no `buildApplicationSummary` has no Regulator view yet: the page says
- * so, as for a type the Admin UI doesn't know, but nothing is logged.
+ * applications.
  */
 import { buildAddOverseasSiteHeader } from './add-overseas-site-case-header.js'
 import { buildAddOverseasSiteSummary } from './add-overseas-site-summary.js'
@@ -37,6 +34,8 @@ import { buildAddNewOverseasSiteSummary } from './add-new-overseas-site-summary.
 import { buildOrsCaseHeader } from './ors-case-header.js'
 import { buildUpdateOverseasSiteSummary } from './update-overseas-site-summary.js'
 import { buildWithdrawOverseasSiteSummary } from './withdraw-overseas-site-summary.js'
+import { buildUpgradeTonnageBandHeader } from './upgrade-tonnage-band-case-header.js'
+import { buildUpgradeTonnageBandSummary } from './upgrade-tonnage-band-summary.js'
 import { buildApplicationSummary } from './application-summary.js'
 import {
   APPLICATION_HISTORY_TAB_KEY,
@@ -71,9 +70,8 @@ const IN_YEAR_CHANGE_REFERENCES = {
 }
 
 // The in-year change types RA-947 adds, labelled as management-fe labels them.
-// The ORS types' headers and summaries are management-fe da42f75's (each
-// type's module.js `buildCaseHeader` and `buildApplicationSummary`); Upgrade
-// tonnage has no Regulator view yet.
+// Their headers and summaries are management-fe da42f75's (each type's
+// module.js `buildCaseHeader` and `buildApplicationSummary`).
 const OTHER_IN_YEAR_CHANGES = {
   'add-new-overseas-site': {
     displayName: 'New registered ORS',
@@ -117,7 +115,14 @@ const OTHER_IN_YEAR_CHANGES = {
     buildApplicationSummary: buildWithdrawOverseasSiteSummary,
     summaryLayout: 'withdraw-overseas-site'
   },
-  'upgrade-tonnage-band': { displayName: 'Upgrade tonnage' }
+  'upgrade-tonnage-band': {
+    displayName: 'Upgrade tonnage',
+    // management-fe's upgrade-tonnage-band/case-header.js: no site, so the
+    // organisation is the title; charged from the top of the payload.
+    buildCaseHeader: buildUpgradeTonnageBandHeader,
+    buildApplicationSummary: buildUpgradeTonnageBandSummary,
+    summaryLayout: 'upgrade-tonnage-band'
+  }
 }
 
 // Built once, on first use rather than as this module loads: case-header.js,

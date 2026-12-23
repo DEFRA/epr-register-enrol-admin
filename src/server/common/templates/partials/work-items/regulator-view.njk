@@ -9,10 +9,10 @@
 {#    `summaryListBefore` (issued accreditation)                       #}
 {#  - add-ORS Application summary:                                   #}
 {#    src/server/routes/add-overseas-site/detail-v1.njk               #}
-{#  - RA-947: the other ORS types' Application summaries, from        #}
-{#    management-fe origin/main da42f75, are partials of their own    #}
-{#    (add-new-, update- and withdraw-overseas-site-summary.njk),     #}
-{#    each naming its source                                          #}
+{#  - RA-947: the other in-year change types' Application summaries, #}
+{#    from management-fe origin/main da42f75, are partials of their   #}
+{#    own (add-new-, update- and withdraw-overseas-site-summary.njk,  #}
+{#    upgrade-tonnage-band-summary.njk), each naming its source       #}
 {#  - Application history: src/server/routes/work-items/audit-log.njk  #}
 {#  - Additional information:                                          #}
 {#    src/server/routes/work-items/additional-information.njk          #}
@@ -178,6 +178,9 @@
 
   {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'withdraw-overseas-site' %}
     {% include "partials/work-items/withdraw-overseas-site-summary.njk" %}
+
+  {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'upgrade-tonnage-band' %}
+    {% include "partials/work-items/upgrade-tonnage-band-summary.njk" %}
 
   {% elif regulator.tab == 'application-summary' %}
     {% if regulator.decisionMetadata %}

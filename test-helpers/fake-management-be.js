@@ -626,3 +626,56 @@ export function inYearChangeResponse(
     }
   }
 }
+
+/**
+ * An Upgrade tonnage work item as GET /work-items/{id} returns it, its
+ * payload management-be's TonnageBandUpgradeSeeder's England request: one
+ * request, no site, the band before and as requested, charged the band fee
+ * difference plus the admin fee.
+ *
+ * @param {object} [overrides] envelope fields
+ * @param {object} [payload] payload fields
+ */
+export function upgradeTonnageBandResponse(overrides = {}, payload = {}) {
+  return {
+    ...workItemResponse({
+      typeId: 'upgrade-tonnage-band',
+      stateId: 'submitted',
+      templateVersion: 'v2',
+      submittedBy: 'epr-register-enrol-backend',
+      applicationReference: 'IYC-TON-2026-9001',
+      slaDueDate: null,
+      slaState: null,
+      ...overrides
+    }),
+    payload: {
+      operatorRequestId: 'seed-ton-request-SUB-2026-9101',
+      operatorOrganisationId: '500511',
+      // The seeder's is 'app-ton-500511-2026'; the operator backend sends its
+      // application's ObjectId, which the Linked records look up.
+      accreditationApplicationId: '6716a3c09e4b2d1f8a5c7e32',
+      organisationName: 'Thames Plastic Reprocessing Ltd',
+      registrationId: 'reg-ton-500511',
+      registrationReference: 'R26EX5005110001PL',
+      accreditationReference: 'A26EX5005110001PL',
+      material: 'Plastic',
+      accreditationYear: 2026,
+      nation: 'England',
+      wasteProcessingType: 'reprocessor',
+      operatorOrgNumber: 500511,
+      chargePence: 173800,
+      paymentReference: 'PR/PK/REP/500511',
+      submittedBy: {
+        fullName: 'Oliver Grant',
+        jobTitle: 'Compliance Manager',
+        email: 'oliver.grant@example.com'
+      },
+      tonnageBand: { fromBand: 'UpTo500', toBand: 'UpTo5000' },
+      source: 'seeder',
+      submissionReference: 'SUB-2026-9101',
+      submissionSize: 1,
+      applicationReference: 'IYC-TON-2026-9001',
+      ...payload
+    }
+  }
+}

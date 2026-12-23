@@ -405,3 +405,224 @@ export function useLinkedWorkItems({
   )
   return requests
 }
+
+// RA-947: the ORS in-year change work items (new, update, withdraw), as
+// management-be's InYearChangeSeeder (origin/main) seeds them: one work item
+// per site, holding the request's fields and its one `site`.
+
+const IN_YEAR_CHANGE_BES_EVIDENCE = () => ({
+  files: [
+    {
+      fileId: 'seed-bes-005-5',
+      filename: 'bes-evidence.pdf',
+      contentType: 'application/pdf',
+      uploadedAt: '2026-01-15T10:00:00Z',
+      scanStatus: 'Clean',
+      besEvidenceValidFromDate: '2026-01-01',
+      besEvidenceExpiryDate: '2027-12-31'
+    }
+  ]
+})
+
+// The seeder's ORS: its identity, address, contact and operation codes.
+const orsBaseSite = (selected) => ({
+  siteId: 5,
+  selected,
+  orsId: '005',
+  siteName: 'Lyon Polymer Recovery SAS',
+  siteAddress: '1 Rue du Port, Lyon, France',
+  addressLine1: '1 Rue du Port',
+  townOrCity: 'Lyon',
+  country: 'France',
+  coordinates: '45.7640, 4.8357',
+  contactName: 'Marie Dubois',
+  contactEmail: 'marie.dubois@example.com',
+  contactPhone: '+33 4 555 0105',
+  operationCodes: ['R3']
+})
+
+const orsAccreditationAnswers = () => ({
+  code1: 'B3011',
+  repatriatedLoads: 'Rejected loads are returned to the UK exporter.',
+  conditionsOfExport: true
+})
+
+const orsInterimSite = () => ({
+  siteId: 105,
+  siteNumber: '001',
+  isNewSite: false,
+  country: 'France',
+  siteName: 'Lyon Transfer Hub',
+  addressLine1: '1 Quay Street',
+  townOrCity: 'Lyon',
+  contactName: 'Alex Morgan',
+  contactEmail: 'alex.morgan@example.com',
+  contactPhone: '0123456789',
+  operationCodes: ['R13'],
+  createdAt: '2025-09-01T09:00:00Z'
+})
+
+const orsInterimDetails = (siteName) => ({
+  country: 'France',
+  siteName,
+  addressLine1: '1 Quay Street',
+  townOrCity: 'Lyon',
+  contactName: 'Alex Morgan',
+  contactEmail: 'alex.morgan@example.com',
+  contactPhone: '0123456789',
+  operationCodes: ['R13']
+})
+
+// The ORS as the accreditation holds it (the seeder's OrsAsHeld).
+const orsAsHeld = (selected) => ({
+  ...orsBaseSite(selected),
+  ...orsAccreditationAnswers(),
+  isEu: true,
+  isOecd: true,
+  interimSites: [orsInterimSite()],
+  besEvidence: IN_YEAR_CHANGE_BES_EVIDENCE()
+})
+
+const orsDetails = (siteName, contactName) => ({
+  siteName,
+  addressLine1: '1 Rue du Port',
+  townOrCity: 'Lyon',
+  contactName,
+  contactEmail: 'marie.dubois@example.com',
+  contactPhone: '+33 4 555 0105',
+  repatriatedLoads: 'Rejected loads are returned to the UK exporter.'
+})
+
+/**
+ * A new ORS's site: registered (the seeder's NewRegistered: free, no
+ * accreditation answers) or approved (NewApproved: charged, with its
+ * accreditation answers, BES evidence and an interim site it adds).
+ */
+export const newOrsSite = ({ selected }) => ({
+  ...orsBaseSite(selected),
+  ...(selected && orsAccreditationAnswers()),
+  interimSites: [],
+  besEvidence: selected ? IN_YEAR_CHANGE_BES_EVIDENCE() : { files: [] },
+  ...(selected && {
+    interimSiteChanges: [
+      {
+        changeId: 'seed-change-005-1',
+        action: 'add',
+        proposed: orsInterimDetails('Lyon Transfer Depot')
+      }
+    ]
+  }),
+  chargePence: selected ? 32800 : 0,
+  accreditationApplicationId: selected ? 'app-iyc-500501-2026' : null
+})
+
+/**
+ * An ORS update's site: an approved ORS's (the seeder's UpdateApproved, with
+ * a changed contact and interim site) or a registered ORS's
+ * (UpdateRegistered: renamed, with an added operation code).
+ */
+export const updateOrsSite = ({ selected }) =>
+  selected
+    ? {
+        ...orsAsHeld(true),
+        chargePence: 0,
+        previous: orsDetails('Lyon Polymer Recovery SAS', 'Marie Dubois'),
+        proposed: orsDetails('Lyon Polymer Recovery SAS', 'Alex Morgan'),
+        interimSiteChanges: [
+          {
+            changeId: 'seed-change-005-1',
+            action: 'change',
+            interimSiteId: 105,
+            previous: orsInterimDetails('Lyon Transfer Hub'),
+            proposed: orsInterimDetails('Lyon Port Hub')
+          }
+        ],
+        accreditationApplicationId: 'app-iyc-500501-2026'
+      }
+    : {
+        ...orsBaseSite(false),
+        interimSites: [],
+        besEvidence: { files: [] },
+        chargePence: 0,
+        previous: {
+          ...orsDetails('Lyon Polymer Recovery SAS', 'Marie Dubois'),
+          country: 'France',
+          coordinates: '45.7640, 4.8357',
+          operationCodes: ['R3']
+        },
+        proposed: {
+          ...orsDetails('Lyon Polymer Recovery SAS (renamed)', 'Marie Dubois'),
+          country: 'France',
+          coordinates: '45.7640, 4.8357',
+          operationCodes: ['R3', 'R13']
+        },
+        interimSiteChanges: [],
+        accreditationApplicationId: null
+      }
+
+/** An ORS withdrawal's site: the approved ORS as it stands (the seeder's Withdraw). */
+export const withdrawOrsSite = () => ({
+  ...orsAsHeld(true),
+  chargePence: 0,
+  accreditationApplicationId: 'app-iyc-500501-2026'
+})
+
+/**
+ * An ORS in-year change work item as GET /work-items/{id} returns it, its
+ * payload the seeder's: the request's fields and the one site given.
+ *
+ * @param {string} typeId
+ * @param {object} site e.g. newOrsSite({ selected: true })
+ * @param {object} [overrides] envelope fields
+ * @param {object} [payload] payload fields
+ */
+export function inYearChangeResponse(
+  typeId,
+  site,
+  overrides = {},
+  payload = {}
+) {
+  return {
+    ...workItemResponse({
+      typeId,
+      stateId: 'submitted',
+      templateVersion: 'v2',
+      submittedBy: 'epr-register-enrol-backend',
+      applicationReference: 'IYC-ORS-2026-9014',
+      slaDueDate: null,
+      slaState: null,
+      ...overrides
+    }),
+    payload: {
+      operatorRequestId: 'seed-iyc-request-SUB-2026-9005',
+      operatorOrganisationId: '500501',
+      // The seeder's is 'app-iyc-500501-2026'; the operator backend sends its
+      // application's ObjectId, which the Linked records look up.
+      accreditationApplicationId: '6716a3c09e4b2d1f8a5c7e31',
+      organisationName: 'Humber Polymer Exports Ltd',
+      registrationId: 'reg-iyc-500501',
+      registrationReference: 'R26EX5005010001PL',
+      accreditationReference: 'A26EX5005010001PL',
+      material: 'Plastic',
+      accreditationYear: 2026,
+      nation: 'England',
+      wasteProcessingType: 'exporter',
+      operatorOrgNumber: 500501,
+      chargePence: 32800,
+      submittedBy: {
+        fullName: 'Hannah Lee',
+        jobTitle: 'Compliance Manager',
+        email: 'hannah.lee@example.com'
+      },
+      source: 'seeder',
+      site,
+      submissionReference: 'SUB-2026-9005',
+      submissionSize: 3,
+      applicationReference: 'IYC-ORS-2026-9014',
+      paymentReference: site.chargePence
+        ? 'PR/PK/EXP/500501'
+        : 'IYC-ORS-2026-9014',
+      ...payload
+    }
+  }
+}

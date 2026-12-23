@@ -9,6 +9,10 @@
 {#    `summaryListBefore` (issued accreditation)                       #}
 {#  - add-ORS Application summary:                                   #}
 {#    src/server/routes/add-overseas-site/detail-v1.njk               #}
+{#  - RA-947: the other ORS types' Application summaries, from        #}
+{#    management-fe origin/main da42f75, are partials of their own    #}
+{#    (add-new-, update- and withdraw-overseas-site-summary.njk),     #}
+{#    each naming its source                                          #}
 {#  - Application history: src/server/routes/work-items/audit-log.njk  #}
 {#  - Additional information:                                          #}
 {#    src/server/routes/work-items/additional-information.njk          #}
@@ -52,7 +56,7 @@
 {% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
 {% from "case-header/macro.njk" import appCaseHeader %}
 {% from "case-tabs/macro.njk" import appCaseTabs %}
-{% from "partials/work-items/summary-macros.njk" import documentItem, newPrefix, overseasSiteList, businessPlanPair, siteDetails %}
+{% from "partials/work-items/summary-macros.njk" import documentItem, newPrefix, overseasSiteList, businessPlanPair, orsEffectiveDate, orsInterimSites %}
 
 <h2 class="govuk-visually-hidden">Regulator view</h2>
 <p class="govuk-body-s" data-testid="regulator-view-intro">What a caseworker sees for this work item in case management, built the same way: the same layout, wording and formatting, from the same document. Personal data, such as people’s names, email addresses, phone numbers and addresses, is masked; an organisation’s name and registered office address, public on Companies House, are not. Nothing here can be changed.</p>
@@ -138,17 +142,7 @@
   {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'add-overseas-site' %}
 
     <h3 class="govuk-heading-m" data-testid="application-details-heading">Application details</h3>
-    {% if regulator.applicationSummary.validFrom %}
-      <dl class="govuk-summary-list app-summary-list--borderless govuk-!-margin-bottom-6"
-          data-testid="application-valid-from">
-        <div class="govuk-summary-list__row" data-testid="app-detail-row-valid-from">
-          <dt class="govuk-summary-list__key">{{ regulator.applicationSummary.validFrom.label }}</dt>
-          <dd class="govuk-summary-list__value" data-testid="app-detail-value-valid-from">
-            <p class="govuk-body govuk-!-margin-bottom-0">{{ regulator.applicationSummary.validFrom.value }}</p>
-          </dd>
-        </div>
-      </dl>
-    {% endif %}
+    {{ orsEffectiveDate(regulator.applicationSummary.validFrom) }}
     <dl class="govuk-summary-list app-summary-list--borderless" data-testid="application-details">
       {% for row in regulator.applicationSummary.rows %}
         <div class="govuk-summary-list__row"
@@ -174,23 +168,16 @@
       {% endfor %}
     </dl>
 
-    {% if regulator.applicationSummary.interimSites.length %}
-      <div class="govuk-!-margin-top-8" data-testid="interim-sites">
-        <h3 class="govuk-heading-m" data-testid="interim-sites-heading">Interim sites ({{ regulator.applicationSummary.interimSites.length }})</h3>
-        {% for interimSite in regulator.applicationSummary.interimSites %}
-          <div class="govuk-!-margin-bottom-4" data-testid="interim-site">
-            <h4 class="govuk-heading-s govuk-!-margin-bottom-2">
-              <span data-testid="interim-site-name">{{ interimSite.siteName }}</span>
-              {% if interimSite.shortAddress %}
-                <br>
-                <span class="govuk-!-font-weight-regular" data-testid="interim-site-summary-address">{{ interimSite.shortAddress }}</span>
-              {% endif %}
-            </h4>
-            {{ siteDetails(interimSite.details, 'interim-site') }}
-          </div>
-        {% endfor %}
-      </div>
-    {% endif %}
+    {{ orsInterimSites(regulator.applicationSummary.interimSites) }}
+
+  {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'add-new-overseas-site' %}
+    {% include "partials/work-items/add-new-overseas-site-summary.njk" %}
+
+  {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'update-overseas-site' %}
+    {% include "partials/work-items/update-overseas-site-summary.njk" %}
+
+  {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'withdraw-overseas-site' %}
+    {% include "partials/work-items/withdraw-overseas-site-summary.njk" %}
 
   {% elif regulator.tab == 'application-summary' %}
     {% if regulator.decisionMetadata %}

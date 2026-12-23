@@ -22,13 +22,21 @@
  * update-overseas-site, withdraw-overseas-site and upgrade-tonnage-band
  * module.js (`displayName`, `describeRequestType`), so the work items list
  * labels them and their core details and Linked records find their
- * references. Each reads its references where add-ORS does (management-be's
- * in-year change payloads share those fields) and has add-ORS's tabs. A type
+ * references, and the ORS types (new, update, withdraw) their
+ * `buildCaseHeader` and `buildApplicationSummary`, each picking its summary
+ * template by `summaryLayout`. Each reads its references where add-ORS does
+ * (management-be's in-year change payloads share those fields) and has
+ * add-ORS's tabs, not management-fe's Accreditation summary and Related change
+ * applications. A type
  * with no `buildApplicationSummary` has no Regulator view yet: the page says
  * so, as for a type the Admin UI doesn't know, but nothing is logged.
  */
 import { buildAddOverseasSiteHeader } from './add-overseas-site-case-header.js'
 import { buildAddOverseasSiteSummary } from './add-overseas-site-summary.js'
+import { buildAddNewOverseasSiteSummary } from './add-new-overseas-site-summary.js'
+import { buildOrsCaseHeader } from './ors-case-header.js'
+import { buildUpdateOverseasSiteSummary } from './update-overseas-site-summary.js'
+import { buildWithdrawOverseasSiteSummary } from './withdraw-overseas-site-summary.js'
 import { buildApplicationSummary } from './application-summary.js'
 import {
   APPLICATION_HISTORY_TAB_KEY,
@@ -63,21 +71,52 @@ const IN_YEAR_CHANGE_REFERENCES = {
 }
 
 // The in-year change types RA-947 adds, labelled as management-fe labels them.
-// Their Regulator view comes later (RA-947 T3, T4).
+// The ORS types' headers and summaries are management-fe da42f75's (each
+// type's module.js `buildCaseHeader` and `buildApplicationSummary`); Upgrade
+// tonnage has no Regulator view yet.
 const OTHER_IN_YEAR_CHANGES = {
   'add-new-overseas-site': {
     displayName: 'New registered ORS',
     // "New approved ORS" or "New registered ORS".
-    describeRequestType: (payload) => describeOrsRequestType('New', payload)
+    describeRequestType: (payload) => describeOrsRequestType('New', payload),
+    // A New approved ORS joins the accreditation and is charged as an
+    // add-ORS is; a New registered ORS belongs to no accreditation and is
+    // free.
+    buildCaseHeader: (args) => {
+      const approved = args.workItem.payload.site?.selected === true
+      return buildOrsCaseHeader(args, {
+        charged: approved,
+        registrationOnly: !approved
+      })
+    },
+    buildApplicationSummary: buildAddNewOverseasSiteSummary,
+    summaryLayout: 'add-new-overseas-site'
   },
   'update-overseas-site': {
     displayName: 'Update ORS',
     // management-fe: only an approved ORS could be updated before registered
     // ones (RA-683), and management-be fills a missing flag as approved.
     describeRequestType: (payload) =>
-      describeOrsRequestType('Update', payload, { approvedWhenUnknown: true })
+      describeOrsRequestType('Update', payload, { approvedWhenUnknown: true }),
+    // management-fe's update-overseas-site/case-header.js: never paid for;
+    // a registered ORS's update is of the registration, so it shows the
+    // registration number.
+    buildCaseHeader: (args) =>
+      buildOrsCaseHeader(args, {
+        charged: false,
+        registrationOnly:
+          args.workItem.payload.site?.selected === false ? true : undefined
+      }),
+    buildApplicationSummary: buildUpdateOverseasSiteSummary,
+    summaryLayout: 'update-overseas-site'
   },
-  'withdraw-overseas-site': { displayName: 'Withdraw approved ORS' },
+  'withdraw-overseas-site': {
+    displayName: 'Withdraw approved ORS',
+    // management-fe's withdraw-overseas-site/case-header.js: never charged.
+    buildCaseHeader: (args) => buildOrsCaseHeader(args, { charged: false }),
+    buildApplicationSummary: buildWithdrawOverseasSiteSummary,
+    summaryLayout: 'withdraw-overseas-site'
+  },
   'upgrade-tonnage-band': { displayName: 'Upgrade tonnage' }
 }
 

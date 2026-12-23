@@ -100,6 +100,16 @@ management-fe `origin/main` at **`0bd3b85`**:
 - `test-helpers/real-operator-submission-payload.js`, which the ported tests
   read.
 
+RA-947 ported, partially, the pieces the other ORS in-year change types'
+case header and Application summary need from management-fe `origin/main`
+at **`da42f75`**, not `0bd3b85`: the request type label
+(`request-type-label.js`, `ors-request-type.js`), the shared ORS header and
+rows (`ors-case-header.js`, `ors-summary-rows.js`), each type's summary
+(`add-new-`, `update-` and `withdraw-overseas-site-summary.js`) and its
+template (`partials/work-items/*-overseas-site-summary.njk`). Each header
+names its source and commit. Bringing the copy up to date takes these from
+`da42f75`.
+
 The Regulator view styles in `src/client/stylesheets/components/_work-item.scss`
 follow management-fe's, in its colours, but are written again, not copied:
 compare them by class name.

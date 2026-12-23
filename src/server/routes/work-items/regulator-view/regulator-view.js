@@ -90,7 +90,7 @@ export function regulatorView(
   const applicationSummary = type.buildApplicationSummary({
     workItem: decorated
   })
-  reportMissingScanStatuses(applicationSummary.rows, report)
+  reportMissingScanStatuses(applicationSummary, report)
   workItem.auditLog
     .filter(isAssignmentWithoutAssignee)
     .forEach((entry) =>
@@ -185,8 +185,9 @@ function checkedProcessingType(workItem, report) {
   return kind
 }
 
-// A document without a scan status is shown as missing, and logged.
-function reportMissingScanStatuses(rows, report) {
+// A document without a scan status is shown as missing, and logged. The ORS
+// update's summary has no rows, only its BES evidence (RA-947).
+function reportMissingScanStatuses({ rows = [], besEvidence }, report) {
   const files = rows.flatMap((row) => {
     if (row.kind === 'files') {
       return row.files
@@ -195,7 +196,11 @@ function reportMissingScanStatuses(rows, report) {
       ? row.sites.flatMap((site) => site.files)
       : []
   })
-  if (files.some((file) => file.scanStatusMissing)) {
+  if (
+    [...files, ...(besEvidence?.files ?? [])].some(
+      (file) => file.scanStatusMissing
+    )
+  ) {
     report.error('has a document with no scan status (scanStatus)')
   }
 }

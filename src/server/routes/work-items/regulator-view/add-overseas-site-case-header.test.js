@@ -1,12 +1,14 @@
 // Ported from management-fe (origin/main 0bd3b85), src/server/routes/add-overseas-site/case-header.test.js. A copy: there is no shared package to import it from.
 // Admin UI changes, besides import paths: nothing is registered first
 // (work-item-types.js is static), and decorateForCaseHeader is given the
-// state names management-be's state list would give (STATE_NAMES).
+// state names management-be's state list would give (STATE_NAMES); and it
+// tests buildOrsCaseHeader (ors-case-header.js), which work-item-types.js
+// gives add-ORS, as the Admin UI has no buildAddOverseasSiteHeader.
 import { describe, expect, test } from 'vitest'
 
 import { NOT_RECEIVED, decorateForCaseHeader } from './case-header.js'
 
-import { buildAddOverseasSiteHeader } from './add-overseas-site-case-header.js'
+import { buildOrsCaseHeader } from './ors-case-header.js'
 
 const EM_DASH = '—'
 
@@ -21,7 +23,7 @@ function metaValue(header, key) {
 }
 
 function headerFor(workItem, assignment = null) {
-  return buildAddOverseasSiteHeader({
+  return buildOrsCaseHeader({
     header: SHARED_HEADER,
     workItem,
     assignment

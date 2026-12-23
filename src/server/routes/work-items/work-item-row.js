@@ -112,7 +112,8 @@ export function workItemRow(item, { stateNames, legacy, mappings }, logger) {
     href: workItemHref(item.id),
     ...payloadFields(item, logger),
     // Case management's label for its type (RA-947 AC02); a type the Admin
-    // UI doesn't know by its ID, which its page logs.
+    // UI doesn't know shows by its ID (the list doesn't log it; the work item
+    // page logs it when opened).
     type:
       requestTypeLabel(getWorkItemType(item.typeId), item.payload) ??
       item.typeId,

@@ -28,7 +28,6 @@
  * add-ORS's tabs, not management-fe's Accreditation summary and Related change
  * applications.
  */
-import { buildAddOverseasSiteHeader } from './add-overseas-site-case-header.js'
 import { buildAddOverseasSiteSummary } from './add-overseas-site-summary.js'
 import { buildAddNewOverseasSiteSummary } from './add-new-overseas-site-summary.js'
 import { buildOrsCaseHeader } from './ors-case-header.js'
@@ -93,7 +92,7 @@ const OTHER_IN_YEAR_CHANGES = {
   'update-overseas-site': {
     displayName: 'Update ORS',
     // management-fe: only an approved ORS could be updated before registered
-    // ones (RA-683), and management-be fills a missing flag as approved.
+    // ones could be, and management-be fills a missing flag as approved.
     describeRequestType: (payload) =>
       describeOrsRequestType('Update', payload, { approvedWhenUnknown: true }),
     // management-fe's update-overseas-site/case-header.js: never paid for;
@@ -102,8 +101,9 @@ const OTHER_IN_YEAR_CHANGES = {
     buildCaseHeader: (args) =>
       buildOrsCaseHeader(args, {
         charged: false,
-        registrationOnly:
-          args.workItem.payload.site?.selected === false ? true : undefined
+        ...(args.workItem.payload.site?.selected === false && {
+          registrationOnly: true
+        })
       }),
     buildApplicationSummary: buildUpdateOverseasSiteSummary,
     summaryLayout: 'update-overseas-site'
@@ -151,7 +151,7 @@ const types = () => {
     'add-overseas-site': {
       displayName: 'Add registered ORS to accreditation',
       hasProcessingType: false,
-      buildCaseHeader: buildAddOverseasSiteHeader,
+      buildCaseHeader: buildOrsCaseHeader,
       // management-fe's add-ORS tabs, less Accreditation summary (RA-769)
       // and Related change applications (RA-770), which RA-752 AC09 does
       // not name.

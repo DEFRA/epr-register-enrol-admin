@@ -9,7 +9,9 @@
 // em dash for no value and for an uncharged type's charge and payment date,
 // where management-fe now shows a hyphen; and Submitted by and Submitted on
 // end the header, as the Admin UI's add-ORS header has them (management-fe
-// has since dropped them).
+// has since dropped them). add-overseas-site/case-header.js's
+// buildAddOverseasSiteHeader, which only calls buildOrsCaseHeader, is left
+// out: work-item-types.js gives add-ORS buildOrsCaseHeader itself.
 import {
   assignedToEntry,
   chargeEntry,
@@ -24,8 +26,8 @@ import {
 import { EM_DASH } from './application-summary.js'
 
 /**
- * RA-739 / RA-495. The ORS case header: a site title, no organisation name
- * or Org ID, and rows of four meta items. The title is RA-739's Figma frame
+ * The ORS case header: a site title, no organisation name or Org ID, and
+ * rows of four meta items. The title is the add-ORS Figma frame's
  * (node 854:136663). That frame's reference caption is left out: the
  * breadcrumb already shows the reference (user, 2026-11-19).
  *

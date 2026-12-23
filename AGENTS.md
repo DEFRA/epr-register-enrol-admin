@@ -102,16 +102,35 @@ management-fe `origin/main` at **`0bd3b85`**:
 
 RA-947 ported, partially, the pieces the other in-year change types'
 case header and Application summary need from management-fe `origin/main`
-at **`da42f75`**, not `0bd3b85`: the request type label
-(`request-type-label.js`, `ors-request-type.js`), the shared ORS header and
-rows (`ors-case-header.js`, `ors-summary-rows.js`), each ORS type's summary
-(`add-new-`, `update-` and `withdraw-overseas-site-summary.js`) and its
-template (`partials/work-items/*-overseas-site-summary.njk`), and Upgrade
-tonnage's header, summary and template
-(`upgrade-tonnage-band-case-header.js`, `upgrade-tonnage-band-summary.js`,
-`partials/work-items/upgrade-tonnage-band-summary.njk`). Each header
-names its source and commit. Bringing the copy up to date takes these from
-`da42f75`.
+at **`da42f75`**, not `0bd3b85`. These files track `da42f75` wholly:
+
+- the request type label: `request-type-label.js`, `ors-request-type.js`;
+- each ORS type's summary (`add-new-`, `update-` and
+  `withdraw-overseas-site-summary.js`) and its template
+  (`partials/work-items/*-overseas-site-summary.njk`);
+- Upgrade tonnage's header, summary and template
+  (`upgrade-tonnage-band-case-header.js`, `upgrade-tonnage-band-summary.js`,
+  `partials/work-items/upgrade-tonnage-band-summary.njk`).
+
+These files track `0bd3b85`, with the parts named here from `da42f75`:
+
+- `ors-case-header.js`: add-ORS's `add-overseas-site/case-header.js` from
+  `0bd3b85`, with `work-items/ors-case-header.js`'s `charged` and
+  `registrationOnly` options from `da42f75`; add-ORS uses it directly, as
+  the Admin UI has no copy of `da42f75`'s add-ORS header wrapper;
+- `ors-summary-rows.js`: add-ORS's summary rows from `0bd3b85`, shared as
+  `da42f75`'s `work-items/ors-summary-rows.js` shares them;
+- `add-overseas-site-summary.js`: `validFromEntry` exported, as in `da42f75`;
+- `application-summary.js`: `firstLineOr` exported, as in `da42f75`;
+- `case-header.js`: `decorateForCaseHeader` names the type by its request
+  type label, as in `da42f75`;
+- `summary-macros.njk`: the `orsEffectiveDate` and `orsInterimSites`
+  macros, from `da42f75`'s `work-items/ors-valid-from.njk` and
+  `work-items/ors-interim-sites.njk`;
+- `work-item-types.js` and `regulator-view.njk`, built from several files:
+  the in-year change types' entries and summaries are from `da42f75`.
+
+Each header names its source and the commit each part tracks.
 
 The Regulator view styles in `src/client/stylesheets/components/_work-item.scss`
 follow management-fe's, in its colours, but are written again, not copied:
@@ -135,15 +154,17 @@ left out of the copy.
 To bring the copy up to date with management-fe:
 
 1. Fetch management-fe and list what changed in each source file since the
-   copy: `git -C <management-fe> diff 0bd3b85 origin/main -- <source path>`
-   (the paths are in the headers).
+   commit the copy (or that part of it) tracks:
+   `git -C <management-fe> diff <commit> origin/main -- <source path>`, with
+   `<commit>` `0bd3b85` or `da42f75` as above (the paths and commits are
+   in the headers).
 2. Apply each change to the copy, keeping the changes its header lists.
 3. Diff each copy against its source,
    `diff <(git -C <management-fe> show origin/main:<source path>) <copy>`,
    and check that every difference other than an import path is in its
    header.
-4. Change `0bd3b85` to the new commit in every header and here, and run the
-   tests.
+4. Change `0bd3b85` and `da42f75` to the new commit in every header and
+   here, and run the tests.
 
 ## Auth: user auth and service-to-service auth are separate
 

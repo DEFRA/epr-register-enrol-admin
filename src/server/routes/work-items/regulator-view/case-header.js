@@ -53,7 +53,7 @@ import { EM_DASH } from './application-summary.js'
  *
  * RA-739. A type with a header of its own supplies
  * `buildCaseHeader({ header, workItem, assignment })`, given the fields every
- * header shares: add-ORS's is in `add-overseas-site-case-header.js`.
+ * header shares: add-ORS's is in `ors-case-header.js`.
  *
  * The model is intentionally pre-formatted strings only: the macro that
  * renders it stays pure presentation and cannot reach into the payload.

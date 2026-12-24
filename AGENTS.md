@@ -422,4 +422,5 @@ cleared for display.
 Before pushing, run `npm run git:pre-commit-hook` (security audit, format
 check, lint, tests with coverage). CI also builds the front end, runs the
 SonarCloud scan and builds the Docker image. The husky pre-commit hook runs
-it on every commit.
+it on every commit. While working, `npm run test:quick` runs the tests
+without coverage, which is faster.

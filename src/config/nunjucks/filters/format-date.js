@@ -4,7 +4,9 @@
 // not a date, is an error (toDate), where management-fe's GDS formatters
 // return an empty string for an unparseable string and date-fns throws its
 // own TypeError for a value that is not a string.
-import { format, isDate, parseISO } from 'date-fns'
+import { format } from 'date-fns/format'
+import { isDate } from 'date-fns/isDate'
+import { parseISO } from 'date-fns/parseISO'
 import { tz } from '@date-fns/tz'
 
 /**

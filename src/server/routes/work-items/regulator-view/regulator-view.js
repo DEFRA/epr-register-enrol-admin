@@ -122,6 +122,8 @@ export function regulatorView(
     // management-fe renders add-ORS's summary with its own template
     // (src/server/routes/add-overseas-site/detail-v1.njk).
     summaryLayout: type.summaryLayout,
+    // The other in-year change types' summaries are partials of their own.
+    summaryPartial: type.summaryPartial,
     // The summary and Additional information depend on whether it is a
     // reprocessor's or an exporter's: neither is guessed when the type is
     // not one of the two.

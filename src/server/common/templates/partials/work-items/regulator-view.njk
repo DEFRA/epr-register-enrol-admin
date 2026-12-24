@@ -170,17 +170,8 @@
 
     {{ orsInterimSites(regulator.applicationSummary.interimSites) }}
 
-  {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'add-new-overseas-site' %}
-    {% include "partials/work-items/add-new-overseas-site-summary.njk" %}
-
-  {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'update-overseas-site' %}
-    {% include "partials/work-items/update-overseas-site-summary.njk" %}
-
-  {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'withdraw-overseas-site' %}
-    {% include "partials/work-items/withdraw-overseas-site-summary.njk" %}
-
-  {% elif regulator.tab == 'application-summary' and regulator.summaryLayout == 'upgrade-tonnage-band' %}
-    {% include "partials/work-items/upgrade-tonnage-band-summary.njk" %}
+  {% elif regulator.tab == 'application-summary' and regulator.summaryPartial %}
+    {% include regulator.summaryPartial %}
 
   {% elif regulator.tab == 'application-summary' %}
     {% if regulator.decisionMetadata %}

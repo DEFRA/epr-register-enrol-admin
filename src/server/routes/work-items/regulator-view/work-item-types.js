@@ -10,11 +10,11 @@
  * Admin UI changes: a static table, not a registry the modules register
  * into; re-accreditation names its tabs (management-fe gives it the default
  * ones); add-ORS has only the two of its tabs that AC09 names; each type adds
- * what only the Admin UI reads (`summaryLayout`, as management-fe picks the
- * template by route; `hasProcessingType`; `references`); add-ORS's
- * `displayName` is RA-681's rename, made after this port; and the approved
- * states are one set here, which management-fe declares in
- * re-accreditation-decision-metadata.js and add-overseas-site's
+ * what only the Admin UI reads (`summaryLayout` or `summaryPartial`, as
+ * management-fe picks the template by route; `hasProcessingType`;
+ * `references`); add-ORS's `displayName` is RA-681's rename, made after
+ * this port; and the approved states are one set here, which management-fe
+ * declares in re-accreditation-decision-metadata.js and add-overseas-site's
  * application-summary.js.
  *
  * RA-947 adds Case management's other in-year change types, from
@@ -23,10 +23,10 @@
  * module.js (`displayName`, `describeRequestType`), so the work items list
  * labels them and their core details and Linked records find their
  * references, and their `buildCaseHeader` and `buildApplicationSummary`,
- * each picking its summary template by `summaryLayout`. Each reads its references where add-ORS does
- * (management-be's in-year change payloads share those fields) and has
- * add-ORS's tabs, not management-fe's Accreditation summary and Related change
- * applications.
+ * each naming its summary template in `summaryPartial`. Each reads its
+ * references where add-ORS does (management-be's in-year change payloads
+ * share those fields) and has add-ORS's tabs, not management-fe's
+ * Accreditation summary and Related change applications.
  */
 import { buildAddOverseasSiteSummary } from './add-overseas-site-summary.js'
 import { buildAddNewOverseasSiteSummary } from './add-new-overseas-site-summary.js'
@@ -94,7 +94,7 @@ const OTHER_IN_YEAR_CHANGES = {
       })
     },
     buildApplicationSummary: buildAddNewOverseasSiteSummary,
-    summaryLayout: 'add-new-overseas-site'
+    summaryPartial: 'partials/work-items/add-new-overseas-site-summary.njk'
   },
   [UPDATE_OVERSEAS_SITE]: {
     displayName: 'Update ORS',
@@ -113,14 +113,14 @@ const OTHER_IN_YEAR_CHANGES = {
         })
       }),
     buildApplicationSummary: buildUpdateOverseasSiteSummary,
-    summaryLayout: 'update-overseas-site'
+    summaryPartial: 'partials/work-items/update-overseas-site-summary.njk'
   },
   [WITHDRAW_OVERSEAS_SITE]: {
     displayName: 'Withdraw approved ORS',
     // management-fe's withdraw-overseas-site/case-header.js: never charged.
     buildCaseHeader: (args) => buildOrsCaseHeader(args, { charged: false }),
     buildApplicationSummary: buildWithdrawOverseasSiteSummary,
-    summaryLayout: 'withdraw-overseas-site'
+    summaryPartial: 'partials/work-items/withdraw-overseas-site-summary.njk'
   },
   [UPGRADE_TONNAGE_BAND]: {
     displayName: 'Upgrade tonnage',
@@ -128,7 +128,7 @@ const OTHER_IN_YEAR_CHANGES = {
     // organisation is the title; charged from the top of the payload.
     buildCaseHeader: buildUpgradeTonnageBandHeader,
     buildApplicationSummary: buildUpgradeTonnageBandSummary,
-    summaryLayout: 'upgrade-tonnage-band'
+    summaryPartial: 'partials/work-items/upgrade-tonnage-band-summary.njk'
   }
 }
 

@@ -495,6 +495,64 @@ describe('The Regulator view of an ORS in-year change', () => {
       )
     })
 
+    // An approved ORS that held no Basel codes, recycling operations or
+    // conditions of export, and an update that adds them: the operator
+    // backend sends them in `proposed` only.
+    const heldNone = (added) =>
+      updateApproved(
+        {},
+        {},
+        {
+          operationCodes: [],
+          code1: null,
+          conditionsOfExport: null,
+          proposed: {
+            ...updateOrsSite({ selected: true }).proposed,
+            ...added
+          }
+        }
+      )
+
+    test('shows the Basel codes, recycling operations and conditions of export an update adds to an ORS that held none as changes', async () => {
+      const { $ } = await show(
+        heldNone({
+          code1: 'B1010',
+          code2: 'B1020',
+          operationCodes: ['R3'],
+          conditionsOfExport: false
+        })
+      )
+
+      expect(
+        compareRows($, '[data-testid^="update-ors-group-"]').filter(
+          ([, , , changed]) => changed
+        )
+      ).toEqual([
+        ['Contact name', 'M**** D*****', 'A*** M*****', 'Changed'],
+        ['Operation code', '—', 'R3', 'Changed'],
+        ['Basel/OECD codes', '—', 'B1010, B1020', 'Changed'],
+        ['Conditions of export', '—', 'No', 'Changed']
+      ])
+    })
+
+    test('leaves a value the update does not add as the ORS has it, unchanged', async () => {
+      const { $ } = await show(heldNone({ code1: 'B1010' }))
+
+      expect(
+        compareRows($, '[data-testid^="update-ors-group-"]').filter(([label]) =>
+          [
+            'Operation code',
+            'Basel/OECD codes',
+            'Conditions of export'
+          ].includes(label)
+        )
+      ).toEqual([
+        ['Operation code', '—', '—', ''],
+        ['Basel/OECD codes', '—', 'B1010', 'Changed'],
+        ['Conditions of export', '—', '—', '']
+      ])
+    })
+
     test('shows a BES file with no scan status as missing it, and logs it', async () => {
       const { $ } = await show(
         updateApproved(
@@ -569,6 +627,21 @@ describe('The Regulator view of an ORS in-year change', () => {
       expect($('[data-testid="update-ors-bes-evidence"]')).toHaveLength(0)
       expect($('[data-testid="interim-sites"]')).toHaveLength(0)
       expect(errorLogs()).toEqual([])
+    })
+
+    test("with no previous details, shows the ORS's own recycling operations as the current version", async () => {
+      const { $ } = await show(
+        inYearChangeResponse('update-overseas-site', {
+          ...updateOrsSite({ selected: false }),
+          previous: null
+        })
+      )
+
+      expect(
+        compareRows($, '[data-testid^="update-ors-group-"]').filter(
+          ([label]) => label === 'Operation code'
+        )
+      ).toEqual([['Operation code', 'R3', 'R3, R13', 'Changed']])
     })
   })
 

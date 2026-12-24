@@ -105,12 +105,19 @@ case header and Application summary need from management-fe `origin/main`
 at **`da42f75`**, not `0bd3b85`. These files track `da42f75` wholly:
 
 - the request type label: `request-type-label.js`, `ors-request-type.js`;
-- each ORS type's summary (`add-new-`, `update-` and
-  `withdraw-overseas-site-summary.js`) and its template
-  (`partials/work-items/*-overseas-site-summary.njk`);
+- the new and withdraw ORS summaries (`add-new-` and
+  `withdraw-overseas-site-summary.js`), and each ORS type's summary
+  template (`partials/work-items/*-overseas-site-summary.njk`);
 - Upgrade tonnage's header, summary and template
   (`upgrade-tonnage-band-case-header.js`, `upgrade-tonnage-band-summary.js`,
   `partials/work-items/upgrade-tonnage-band-summary.njk`).
+
+The Update ORS summary, `update-overseas-site-summary.js`, tracks
+management-fe `origin/main` at **`b0f9774`** (RA-935) wholly: an update
+that adds recycling operations, Basel codes or conditions of export to an
+approved ORS that held none compares them as changes. The rest of RA-935
+(the operator's response to a query) is not ported: the Admin UI shows no
+query responses.
 
 These files track `0bd3b85`, with the parts named here from `da42f75`:
 
@@ -156,14 +163,14 @@ To bring the copy up to date with management-fe:
 1. Fetch management-fe and list what changed in each source file since the
    commit the copy (or that part of it) tracks:
    `git -C <management-fe> diff <commit> origin/main -- <source path>`, with
-   `<commit>` `0bd3b85` or `da42f75` as above (the paths and commits are
+   `<commit>` `0bd3b85`, `da42f75` or `b0f9774` as above (the paths and commits are
    in the headers).
 2. Apply each change to the copy, keeping the changes its header lists.
 3. Diff each copy against its source,
    `diff <(git -C <management-fe> show origin/main:<source path>) <copy>`,
    and check that every difference other than an import path is in its
    header.
-4. Change `0bd3b85` and `da42f75` to the new commit in every header and
+4. Change `0bd3b85`, `da42f75` and `b0f9774` to the new commit in every header and
    here, and run the tests.
 
 ## Auth: user auth and service-to-service auth are separate

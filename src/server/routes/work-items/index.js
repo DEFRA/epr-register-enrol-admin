@@ -28,6 +28,7 @@ import {
   NATIONS,
   TYPES,
   formFromRawQuery,
+  typeIdsOf,
   selectedFilters,
   workItemsErrors,
   workItemsHref,
@@ -67,9 +68,9 @@ function stateItems(states, ticked, stateNames) {
 
 // The states to offer as filters, and their display names by ID: none when
 // the state list is unavailable, so states show by ID only. management-be
-// serves re-accreditation's list, and add-overseas-site uses the same Standard
-// workflow states, so one list labels and filters both types (AC06).
-// management-be pins that with a test (RA-751).
+// serves re-accreditation's list, and every in-year change type uses the same
+// Standard workflow states, so one list labels and filters every type (AC06).
+// management-be pins that with a test (RA-751, RA-947).
 function stateList(result) {
   const states = result.ok ? result.states : []
   return {
@@ -177,7 +178,11 @@ async function search(request, h) {
   const [states, mapping, found] = await Promise.all([
     getReAccreditationStates(user, logger),
     getCaseManagementStatusMapping(logger),
-    searchWorkItems({ ...criteria, limit: PAGE_SIZE }, user, logger)
+    searchWorkItems(
+      { ...criteria, typeId: typeIdsOf(criteria.typeId), limit: PAGE_SIZE },
+      user,
+      logger
+    )
   ])
   const legacy = found.ok
     ? await legacyStatuses(found.page.items, logger)

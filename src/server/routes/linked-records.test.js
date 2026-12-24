@@ -2089,6 +2089,47 @@ describe('Linked records (RA-755)', () => {
       ).toBe(false)
     })
 
+    // RA-947: the other in-year change types name them where add-ORS does.
+    test.each([
+      'add-new-overseas-site',
+      'update-overseas-site',
+      'withdraw-overseas-site',
+      'upgrade-tonnage-band'
+    ])(
+      'lists work item type %s’s operator application, accreditation and registration from where its payload names them',
+      async (typeId) => {
+        useFakeWorkItem({
+          workItem: () =>
+            HttpResponse.json(
+              workItemResponse(
+                { id: OTHER_WORK_ITEM, typeId },
+                {
+                  accreditationApplicationId: APPLICATION,
+                  accreditationReference: ACCREDITATION_NUMBER,
+                  registrationReference: REGISTRATION_NUMBER,
+                  operatorOrganisationId: undefined
+                }
+              )
+            )
+        })
+        useLinkedRecords({
+          operatorJourney: operatorJourneyBackend(),
+          legacy: legacyHolding(storedApplication())
+        })
+
+        const { $ } = await get(`/work-items/${OTHER_WORK_ITEM}`)
+
+        expect(panel($)).toEqual([
+          ['Operator application', APPLICATION_REFERENCE],
+          ['Legacy application', APPLICATION_REFERENCE],
+          ['Accreditation', ACCREDITATION_NUMBER],
+          ['Registration', REGISTRATION_NUMBER],
+          ['Organisation', 'None']
+        ])
+        expect(errorLogs(logs)).toEqual([])
+      }
+    )
+
     test('marks an overseas site change’s application "Not found" when no record has the id its payload names (AC05)', async () => {
       useFakeWorkItem({
         workItem: () =>

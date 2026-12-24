@@ -125,6 +125,7 @@
                 <tr class="govuk-table__row">
                   <th scope="col" class="govuk-table__header">Work item ID</th>
                   <th scope="col" class="govuk-table__header">Application reference</th>
+                  <th scope="col" class="govuk-table__header">Type</th>
                   <th scope="col" class="govuk-table__header">Organisation</th>
                   <th scope="col" class="govuk-table__header">State</th>
                   <th scope="col" class="govuk-table__header">Assignee</th>
@@ -137,6 +138,7 @@
                   <tr class="govuk-table__row{{ ' app-results__row--mismatch' if row.legacy.mismatch }}">
                     <td class="govuk-table__cell app-results__reference"><a class="govuk-link" href="{{ row.href }}" data-testid="work-item-id">{{ row.id }}</a></td>
                     <td class="govuk-table__cell app-results__reference">{{ missingOr(row.applicationReference, "None") }}</td>
+                    <td class="govuk-table__cell" data-testid="work-item-type">{{ row.type }}</td>
                     <td class="govuk-table__cell">
                       {{ missingOr(row.organisationName, "No name") }}
                       <span class="govuk-hint govuk-!-margin-bottom-0">{{ missingOr(row.operatorOrganisationId, "No ID") }}</span>

@@ -9,6 +9,8 @@ import {
 import { maskName } from '#/server/common/helpers/mask-personal-data.js'
 import { ukDateTime } from '#/server/common/helpers/uk-date-time.js'
 import { stateLabel } from './state-mapping.js'
+import { getWorkItemType } from './regulator-view/work-item-types.js'
+import { requestTypeLabel } from './regulator-view/request-type-label.js'
 
 // A re-accreditation work item's fields the results show. management-be
 // writes each when the work item is created from a submitted application, so
@@ -90,7 +92,7 @@ function legacyColumn(item, { legacy, mappings }) {
 }
 
 /**
- * One results row (AC11, AC12): the work item ID, application reference, organisation,
+ * One results row (AC11, AC12): the work item ID, application reference, type, organisation,
  * state, assignee, when it last changed and its Legacy application's status.
  * Nothing else from the work item (contacts, addresses) reaches the page.
  */
@@ -109,6 +111,12 @@ export function workItemRow(item, { stateNames, legacy, mappings }, logger) {
     id: item.id,
     href: workItemHref(item.id),
     ...payloadFields(item, logger),
+    // Case management's label for its type (RA-947 AC02); a type the Admin
+    // UI doesn't know shows by its ID (the list doesn't log it; the work item
+    // page logs it when opened).
+    type:
+      requestTypeLabel(getWorkItemType(item.typeId), item.payload) ??
+      item.typeId,
     state: stateLabel(stateNames, item.stateId),
     assignee: assignee(item),
     lastChanged: ukDateTime(item.lastModifiedAt),

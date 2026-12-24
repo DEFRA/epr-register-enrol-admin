@@ -11,6 +11,7 @@
 {# ------------------------------------------------------------------- #}
 
 {% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
 
 {# RA-292. The "NEW: " prefix. RA-495: the add-ORS summary marks the    #}
 {# values the operator supplied on the request with it too.             #}
@@ -235,4 +236,53 @@
   <p class="govuk-body govuk-!-margin-bottom-1" data-testid="{{ testId }}">
     <strong>{{ pair.label }}</strong>{% if pair.percent %} — {{ pair.percent }}{% endif %}{% if pair.detail %}<br>{{ pair.detail }}{% endif %}
   </p>
+{% endmacro %}
+
+{# RA-947. The ORS Application summaries' shared pieces, from           #}
+{# management-fe origin/main da42f75: the date the determination       #}
+{# recorded (work-items/ors-valid-from.njk: add-ORS's and a New        #}
+{# approved ORS's Valid from date; and, by its key, the ORS            #}
+{# withdrawal's Valid to date, which withdraw-overseas-site/detail-v1  #}
+{# writes out), and the interim site cards                             #}
+{# (work-items/ors-interim-sites.njk: add-ORS's and a New approved     #}
+{# ORS's; the ORS withdrawal's, with its inset notice). Admin UI       #}
+{# changes: macros, not includes; headings one level down; the date    #}
+{# shows whenever there is one, as the Admin UI has no Application     #}
+{# approval section to carry it; and no interim site tag, as no        #}
+{# summary the Admin UI shows tags one.                                #}
+{% macro orsEffectiveDate(entry, listClass='app-summary-list--borderless') %}
+  {% if entry %}
+    <dl class="govuk-summary-list {{ listClass }} govuk-!-margin-bottom-6"
+        data-testid="application-{{ entry.key }}">
+      <div class="govuk-summary-list__row" data-testid="app-detail-row-{{ entry.key }}">
+        <dt class="govuk-summary-list__key">{{ entry.label }}</dt>
+        <dd class="govuk-summary-list__value" data-testid="app-detail-value-{{ entry.key }}">
+          <p class="govuk-body govuk-!-margin-bottom-0">{{ entry.value }}</p>
+        </dd>
+      </div>
+    </dl>
+  {% endif %}
+{% endmacro %}
+
+{% macro orsInterimSites(interimSites, notice='') %}
+  {% if interimSites.length %}
+    <div class="govuk-!-margin-top-8" data-testid="interim-sites">
+      <h3 class="govuk-heading-m" data-testid="interim-sites-heading">Interim sites ({{ interimSites.length }})</h3>
+      {% if notice %}
+        {{ govukInsetText({ text: notice, attributes: { "data-testid": "interim-sites-notice" } }) }}
+      {% endif %}
+      {% for interimSite in interimSites %}
+        <div class="govuk-!-margin-bottom-4" data-testid="interim-site">
+          <h4 class="govuk-heading-s govuk-!-margin-bottom-2">
+            <span data-testid="interim-site-name">{{ interimSite.siteName }}</span>
+            {% if interimSite.shortAddress %}
+              <br>
+              <span class="govuk-!-font-weight-regular" data-testid="interim-site-summary-address">{{ interimSite.shortAddress }}</span>
+            {% endif %}
+          </h4>
+          {{ siteDetails(interimSite.details, 'interim-site') }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
 {% endmacro %}

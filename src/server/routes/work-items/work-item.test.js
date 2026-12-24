@@ -661,6 +661,75 @@ describe('Viewing a case management work item', () => {
       ])
     })
 
+    // RA-947: management-be's other in-year change types keep their
+    // references where add-ORS does (its InYearChangeSeeder and
+    // TonnageBandUpgradeSeeder payloads).
+    const IN_YEAR_CHANGES = [
+      ['add-new-overseas-site', { selected: true }],
+      ['update-overseas-site', { selected: false }],
+      ['withdraw-overseas-site', { selected: true }],
+      ['upgrade-tonnage-band', undefined]
+    ]
+
+    test.each(IN_YEAR_CHANGES)(
+      'reads where work item type %s keeps its references, and logs nothing',
+      async (typeId, site) => {
+        const requests = useFakeWorkItem({
+          workItem: () =>
+            HttpResponse.json(
+              workItemResponse(
+                { typeId, stateId: 'submitted', applicationReference: null },
+                {
+                  accreditationApplicationId: '6716a3c09e4b2d1f8a5c7e30',
+                  accreditationReference: 'A26EX5001120001PL',
+                  registrationReference: 'R26EX5001120001PL',
+                  site
+                }
+              )
+            )
+        })
+
+        const { response, $ } = await get(PAGE)
+
+        expect(response.statusCode).toBe(200)
+        expect(coreDetails($).slice(2)).toEqual([
+          ['Operator application', 'None'],
+          ['Accreditation', 'A26EX5001120001PL'],
+          ['Registration', 'R26EX5001120001PL']
+        ])
+        // Every in-year change type has a Regulator view: the ORS types' is
+        // in work-item-ors-changes.test.js, Upgrade tonnage's in
+        // work-item-upgrade-tonnage-band.test.js.
+        expect($('[data-testid="regulator-view-unsupported"]')).toHaveLength(0)
+        expect($('[data-testid="regulator-view"]')).toHaveLength(1)
+        expect(requests.statuses).toEqual([])
+        expect(errorLogs()).toEqual([])
+      }
+    )
+
+    test.each(IN_YEAR_CHANGES)(
+      'says when work item type %s has no accreditation or registration reference',
+      async (typeId, site) => {
+        useFakeWorkItem({
+          workItem: () =>
+            HttpResponse.json(
+              workItemResponse(
+                { typeId, stateId: 'approved' },
+                { accreditationReference: null, site }
+              )
+            )
+        })
+
+        const { $ } = await get(PAGE)
+
+        expect(coreDetails($).slice(3)).toEqual([
+          ['Accreditation', 'None'],
+          ['Registration', 'None']
+        ])
+        expect(errorLogs()).toEqual([])
+      }
+    )
+
     test('shows and logs a work item type the Admin UI does not know', async () => {
       useFakeWorkItem({
         workItem: () =>

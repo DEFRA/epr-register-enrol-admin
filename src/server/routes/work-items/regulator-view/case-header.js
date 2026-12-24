@@ -8,6 +8,9 @@
 // - stateDisplayName and decorateForCaseHeader read state names from
 //   management-be's state list (a Map), not the type's own states, and
 //   decorateForCaseHeader has no fallback for a type it doesn't know.
+// - RA-947: decorateForCaseHeader names the type by its request type label
+//   (request-type-label.js), as management-fe origin/main da42f75 does, so
+//   an ORS change reads e.g. "New approved ORS".
 // - formatHeaderDate and formatPaymentDate throw for a date that cannot be
 //   parsed (format-date.js), where management-fe shows the em dash or "Not
 //   received".
@@ -23,6 +26,7 @@ import { unwrapMongoDate } from './mongo-date.js'
 import { materialLabel } from './materials.js'
 import { RE_ACCREDITATION } from '#/server/common/helpers/case-management.js'
 import { getWorkItemType } from './work-item-types.js'
+import { requestTypeLabel } from './request-type-label.js'
 import { stateTagClass } from './state-badge.js'
 // Single definition of the "no value" glyph, shared with the application
 // summary rather than redeclared here.
@@ -49,7 +53,7 @@ import { EM_DASH } from './application-summary.js'
  *
  * RA-739. A type with a header of its own supplies
  * `buildCaseHeader({ header, workItem, assignment })`, given the fields every
- * header shares: add-ORS's is in `add-overseas-site-case-header.js`.
+ * header shares: add-ORS's is in `ors-case-header.js`.
  *
  * The model is intentionally pre-formatted strings only: the macro that
  * renders it stays pure presentation and cannot reach into the payload.
@@ -307,7 +311,7 @@ export function stateDisplayName(stateNames, stateId) {
 
 /**
  * Decorate a raw work item with the fields the case header and tabs read:
- * its type's display name, and its state's display name and
+ * its request type label (request-type-label.js), and its state's display name and
  * badge colour. The Regulator view builds its header from a work item
  * decorated this way, so a case type gets its own header on every tab
  * (RA-739).
@@ -320,7 +324,7 @@ export function decorateForCaseHeader(workItem, stateNames) {
   const type = getWorkItemType(workItem.typeId)
   return {
     ...workItem,
-    typeDisplayName: type.displayName,
+    typeDisplayName: requestTypeLabel(type, workItem.payload),
     stateDisplayName: stateDisplayName(stateNames, workItem.stateId),
     stateTagClass: stateTagClass(workItem.stateId)
   }

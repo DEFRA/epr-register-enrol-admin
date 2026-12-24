@@ -76,8 +76,9 @@ const IN_YEAR_CHANGE_REFERENCES = {
 }
 
 // The in-year change types RA-947 adds, labelled as management-fe labels them.
-// Their headers and summaries are management-fe da42f75's (each type's
-// module.js `buildCaseHeader` and `buildApplicationSummary`).
+// Their headers and summaries are management-fe da42f75's (Update ORS's summary
+// is b0f9774's): each type's module.js `buildCaseHeader` and
+// `buildApplicationSummary`.
 const OTHER_IN_YEAR_CHANGES = {
   [ADD_NEW_OVERSEAS_SITE]: {
     displayName: 'New registered ORS',

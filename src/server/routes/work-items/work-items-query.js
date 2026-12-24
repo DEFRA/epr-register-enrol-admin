@@ -2,7 +2,12 @@ import Joi from 'joi'
 
 import { workItemCriteriaParams } from '#/server/common/helpers/backend-api/management-api.js'
 import {
+  ADD_NEW_OVERSEAS_SITE,
+  ADD_OVERSEAS_SITE,
   RE_ACCREDITATION,
+  UPDATE_OVERSEAS_SITE,
+  UPGRADE_TONNAGE_BAND,
+  WITHDRAW_OVERSEAS_SITE,
   WORK_ITEMS_PATH
 } from '#/server/common/helpers/case-management.js'
 import { nationName } from '#/server/common/helpers/legacy-application.js'
@@ -33,22 +38,22 @@ export const TYPES = [
   {
     value: 'new-ors',
     text: 'New ORS',
-    typeIds: ['add-new-overseas-site', 'add-overseas-site']
+    typeIds: [ADD_NEW_OVERSEAS_SITE, ADD_OVERSEAS_SITE]
   },
   {
     value: 'update-ors',
     text: 'Update ORS',
-    typeIds: ['update-overseas-site']
+    typeIds: [UPDATE_OVERSEAS_SITE]
   },
   {
     value: 'withdraw-ors',
     text: 'Withdraw ORS',
-    typeIds: ['withdraw-overseas-site']
+    typeIds: [WITHDRAW_OVERSEAS_SITE]
   },
   {
     value: 'tonnage-band-upgrade',
     text: 'Upgrade tonnage',
-    typeIds: ['upgrade-tonnage-band']
+    typeIds: [UPGRADE_TONNAGE_BAND]
   }
 ]
 

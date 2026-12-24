@@ -42,7 +42,14 @@ import {
   DEFAULT_CASE_TAB_KEYS
 } from './case-header.js'
 import { describeOrsRequestType } from './ors-request-type.js'
-import { RE_ACCREDITATION } from '#/server/common/helpers/case-management.js'
+import {
+  ADD_NEW_OVERSEAS_SITE,
+  ADD_OVERSEAS_SITE,
+  RE_ACCREDITATION,
+  UPDATE_OVERSEAS_SITE,
+  UPGRADE_TONNAGE_BAND,
+  WITHDRAW_OVERSEAS_SITE
+} from '#/server/common/helpers/case-management.js'
 
 export const STATE_APPROVED = 'approved'
 export const STATE_APPROVED_PENDING_CONTACT = 'approved-pending-contact'
@@ -72,7 +79,7 @@ const IN_YEAR_CHANGE_REFERENCES = {
 // Their headers and summaries are management-fe da42f75's (each type's
 // module.js `buildCaseHeader` and `buildApplicationSummary`).
 const OTHER_IN_YEAR_CHANGES = {
-  'add-new-overseas-site': {
+  [ADD_NEW_OVERSEAS_SITE]: {
     displayName: 'New registered ORS',
     // "New approved ORS" or "New registered ORS".
     describeRequestType: (payload) => describeOrsRequestType('New', payload),
@@ -89,7 +96,7 @@ const OTHER_IN_YEAR_CHANGES = {
     buildApplicationSummary: buildAddNewOverseasSiteSummary,
     summaryLayout: 'add-new-overseas-site'
   },
-  'update-overseas-site': {
+  [UPDATE_OVERSEAS_SITE]: {
     displayName: 'Update ORS',
     // management-fe: only an approved ORS could be updated before registered
     // ones could be, and management-be fills a missing flag as approved.
@@ -108,14 +115,14 @@ const OTHER_IN_YEAR_CHANGES = {
     buildApplicationSummary: buildUpdateOverseasSiteSummary,
     summaryLayout: 'update-overseas-site'
   },
-  'withdraw-overseas-site': {
+  [WITHDRAW_OVERSEAS_SITE]: {
     displayName: 'Withdraw approved ORS',
     // management-fe's withdraw-overseas-site/case-header.js: never charged.
     buildCaseHeader: (args) => buildOrsCaseHeader(args, { charged: false }),
     buildApplicationSummary: buildWithdrawOverseasSiteSummary,
     summaryLayout: 'withdraw-overseas-site'
   },
-  'upgrade-tonnage-band': {
+  [UPGRADE_TONNAGE_BAND]: {
     displayName: 'Upgrade tonnage',
     // management-fe's upgrade-tonnage-band/case-header.js: no site, so the
     // organisation is the title; charged from the top of the payload.
@@ -148,7 +155,7 @@ const types = () => {
         registration: 'registrationNumber'
       }
     },
-    'add-overseas-site': {
+    [ADD_OVERSEAS_SITE]: {
       displayName: 'Add registered ORS to accreditation',
       hasProcessingType: false,
       buildCaseHeader: buildOrsCaseHeader,

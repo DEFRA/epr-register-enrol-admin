@@ -1,4 +1,12 @@
 {
   "high": true,
-  "allowlist": []
+  "allowlist": [
+    // cheerio (devDependency, latest 1.2.0) pins domutils ^3.2.2 and parse5 ^7.3.0;
+    // the fixes are only in domutils 4.1.x and parse5 8.1.1, outside those ranges.
+    // Dev-only: tests use cheerio to parse our own rendered pages; never in the production image.
+    // Remove these once cheerio ships a release on patched versions.
+    "GHSA-42h4-gpjh-8xhf", // domutils: removeSubsets() CPU use
+    "GHSA-67qx-9g9r-35qr", // domutils: getFeed() media object multiplication
+    "GHSA-wp8c-jm64-5g84" // parse5 7.x: low-surrogate pairing DoS
+  ]
 }

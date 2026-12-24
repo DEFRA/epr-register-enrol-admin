@@ -11,7 +11,9 @@
 // - buildSiteAddressLines and overseasSiteAddressLines compare no address
 //   parts: a part that only repeats another is dropped before masking
 //   (repeated-address-parts.js), as masked parts can collide;
-// - for SonarCloud (RA-792): the two TODOs are plain notes.
+// - for SonarCloud (RA-792): the two TODOs are plain notes;
+// - firstLineOr is exported, as management-fe (origin/main da42f75) has
+//   since, for the ORS update and withdrawal summaries (RA-947).
 import { formatDateTimeGds } from '#/config/nunjucks/filters/format-date.js'
 import { formatSiteAddress, getSitePostcode } from './site-address.js'
 import { materialLabel } from './materials.js'
@@ -362,7 +364,7 @@ export function toDisplayLines(value) {
   return []
 }
 
-function firstLineOr(value, fallback) {
+export function firstLineOr(value, fallback) {
   return toDisplayLines(value)[0] ?? fallback
 }
 

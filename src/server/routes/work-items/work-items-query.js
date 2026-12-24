@@ -2,7 +2,12 @@ import Joi from 'joi'
 
 import { workItemCriteriaParams } from '#/server/common/helpers/backend-api/management-api.js'
 import {
+  ADD_NEW_OVERSEAS_SITE,
+  ADD_OVERSEAS_SITE,
   RE_ACCREDITATION,
+  UPDATE_OVERSEAS_SITE,
+  UPGRADE_TONNAGE_BAND,
+  WITHDRAW_OVERSEAS_SITE,
   WORK_ITEMS_PATH
 } from '#/server/common/helpers/case-management.js'
 import { nationName } from '#/server/common/helpers/legacy-application.js'
@@ -17,14 +22,60 @@ import {
 } from '#/server/common/helpers/search-form.js'
 import { stateLabel } from './state-mapping.js'
 
-// The filter values management-be's GET /work-items accepts. It serves no
-// list of them; these are its work item types (typeId), its Nation enum
-// (nation) and the materials it matches (material, case-insensitive), as
-// management-be confirmed for RA-751.
+// The work item type filter: Case management's Application type filter
+// (management-fe's APPLICATION_TYPE_FILTER_OPTIONS in
+// src/server/routes/work-items/list-filters.js, RA-947), with its values and
+// in its order. Each option stands for the management-be work item types
+// (typeId) in its `typeIds`: ticking several sends the union of them. Unlike
+// the other filters, the Admin UI's own URLs carry the option, not the
+// typeIds it is sent as.
 export const TYPES = [
-  { value: RE_ACCREDITATION, text: 'Re-accreditation' },
-  { value: 'add-overseas-site', text: 'Add overseas site' }
+  {
+    value: RE_ACCREDITATION,
+    text: 'Re-accreditation',
+    typeIds: [RE_ACCREDITATION]
+  },
+  {
+    value: 'new-ors',
+    text: 'New ORS',
+    typeIds: [ADD_NEW_OVERSEAS_SITE, ADD_OVERSEAS_SITE]
+  },
+  {
+    value: 'update-ors',
+    text: 'Update ORS',
+    typeIds: [UPDATE_OVERSEAS_SITE]
+  },
+  {
+    value: 'withdraw-ors',
+    text: 'Withdraw ORS',
+    typeIds: [WITHDRAW_OVERSEAS_SITE]
+  },
+  {
+    value: 'tonnage-band-upgrade',
+    text: 'Upgrade tonnage',
+    typeIds: [UPGRADE_TONNAGE_BAND]
+  }
 ]
+
+/**
+ * The management-be work item types the ticked work item type options stand
+ * for, each once.
+ *
+ * @param {string[]} values the ticked options' values
+ * @returns {string[]}
+ */
+export const typeIdsOf = (values) => [
+  ...new Set(
+    values.flatMap(
+      (value) => TYPES.find((option) => option.value === value).typeIds
+    )
+  )
+]
+
+// The other filter values management-be's GET /work-items accepts. It serves
+// no list of them; these are its Nation enum (nation) and the materials it
+// matches (material, case-insensitive), as management-be confirmed for
+// RA-751.
 export const NATIONS = ['England', 'NorthernIreland', 'Scotland', 'Wales'].map(
   (value) => ({ value, text: nationName(value) })
 )

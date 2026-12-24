@@ -1,0 +1,35 @@
+{# ------------------------------------------------------------------- #}
+{# The tonnage band upgrade's Application summary (RA-947). Ported     #}
+{# from management-fe origin/main da42f75,                              #}
+{# src/server/routes/upgrade-tonnage-band/detail-v1.njk                 #}
+{# `applicationSummary` block: one Detail | Previous | Requested row    #}
+{# for the tonnage band, the requested band in bold, with no "Changed"  #}
+{# tag; `data-changed` still says whether the band differs. Admin UI    #}
+{# changes: included by regulator-view.njk, reading                     #}
+{# `regulator.applicationSummary`; the heading one level down (h2 to    #}
+{# h3); and no `content` block wrapper (the page is the Admin UI's).    #}
+{# ------------------------------------------------------------------- #}
+<h3 class="govuk-heading-m" data-testid="application-details-heading">Application details</h3>
+<table class="govuk-table" data-testid="upgrade-tonnage-band-table">
+  <caption class="govuk-table__caption govuk-visually-hidden">Requested tonnage band change</caption>
+  <thead class="govuk-table__head">
+    <tr class="govuk-table__row">
+      <th scope="col" class="govuk-table__header govuk-!-width-one-quarter">Detail</th>
+      <th scope="col" class="govuk-table__header">Previous</th>
+      <th scope="col" class="govuk-table__header">Requested</th>
+    </tr>
+  </thead>
+  <tbody class="govuk-table__body">
+    {% for row in regulator.applicationSummary.rows %}
+      <tr class="govuk-table__row"
+          data-testid="upgrade-tonnage-band-row-{{ row.key }}"
+          data-changed="{{ 'true' if row.changed else 'false' }}">
+        <th scope="row" class="govuk-table__header">
+          {{ row.label }}
+        </th>
+        <td class="govuk-table__cell" data-testid="upgrade-tonnage-band-previous-{{ row.key }}">{{ row.previous }}</td>
+        <td class="govuk-table__cell" data-testid="upgrade-tonnage-band-requested-{{ row.key }}"><strong>{{ row.requested }}</strong></td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>

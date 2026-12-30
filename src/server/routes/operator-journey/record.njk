@@ -4,6 +4,7 @@
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "partials/copy/macros.njk" import copyButton, copyIcon %}
 {% from "partials/linked-records/macros.njk" import linkedRecordsPanel, documentLine %}
+{% from "partials/legacy-vs-model/macros.njk" import legacyVsModelPanel %}
 
 {# The Operator journey Record page (RA-754): one record's current version, #}
 {# and for a versioned type every version beside it. Laid out as the work #}
@@ -28,10 +29,6 @@
   </div>
 
   {% if lines %}
-    {% if legacyVsModelHref %}
-      <p class="govuk-body"><a class="govuk-link" href="{{ legacyVsModelHref }}" data-testid="legacy-vs-model-link">Legacy vs model<span class="govuk-visually-hidden">: compare with the domain model</span></a></p>
-    {% endif %}
-
     {% set documentPanel %}
       {% if caption %}
         <p class="govuk-body-s" data-testid="version-caption">{{ caption }}</p>
@@ -46,7 +43,8 @@
 
     <div class="govuk-grid-row">
       <div class="govuk-grid-column-two-thirds">
-        {% if versions %}
+        {% if versions or legacyVsModel %}
+          {% set documentTabText = documentTab or "Document" %}
           {# GOV.UK Tabs, written out rather than through govukTabs: the macro #}
           {# re-indents each panel's HTML, which would shift the document's #}
           {# lines in its <pre>. #}
@@ -54,16 +52,24 @@
             <h2 class="govuk-tabs__title">Contents</h2>
             <ul class="govuk-tabs__list">
               <li class="govuk-tabs__list-item govuk-tabs__list-item--selected">
-                <a class="govuk-tabs__tab" href="#document">{{ documentTab }}</a>
+                <a class="govuk-tabs__tab" href="#document">{{ documentTabText }}</a>
               </li>
-              <li class="govuk-tabs__list-item">
-                <a class="govuk-tabs__tab" href="#versions">Versions</a>
-              </li>
+              {% if versions %}
+                <li class="govuk-tabs__list-item">
+                  <a class="govuk-tabs__tab" href="#versions">Versions</a>
+                </li>
+              {% endif %}
+              {% if legacyVsModel %}
+                <li class="govuk-tabs__list-item">
+                  <a class="govuk-tabs__tab" href="#legacy-vs-model">Legacy vs model</a>
+                </li>
+              {% endif %}
             </ul>
             <div class="govuk-tabs__panel" id="document">
-              <h2 class="govuk-visually-hidden">{{ documentTab }}</h2>
+              <h2 class="govuk-visually-hidden">{{ documentTabText }}</h2>
               {{ documentPanel | safe }}
             </div>
+            {% if versions %}
             <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="versions">
               <h2 class="govuk-heading-m">Versions</h2>
               <table class="govuk-table" data-testid="versions">
@@ -95,6 +101,10 @@
                 </tbody>
               </table>
             </div>
+            {% endif %}
+            {% if legacyVsModel %}
+              {{ legacyVsModelPanel(legacyVsModel) }}
+            {% endif %}
           </div>
         {% else %}
           <h2 class="govuk-heading-m">Document</h2>

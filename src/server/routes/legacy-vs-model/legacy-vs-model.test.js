@@ -34,6 +34,7 @@ const OLDER = '6716a3c09e4b2d1f8a5c7e32'
 const ORGANISATION = '8f3b2c1a-6d4e-4f5a-9b7c-2e1d0a9f8c76'
 const REGISTRATION = '6650f1c2a1b2c3d4e5f60802'
 const CONFLICT = '6750a1b2c3d4e5f60718c001'
+const OTHER_CONFLICT = '6750a1b2c3d4e5f60718c002'
 
 const UNAVAILABLE =
   'Important Legacy and model comparison is unavailable right now. Try again later.'
@@ -167,7 +168,7 @@ const tableRows = ($, table) =>
     .find('tbody tr')
     .map((_i, tr) => [
       $(tr)
-        .find('td')
+        .find('th, td')
         .map((_j, td) => $(td).text().trim())
         .get()
     ])
@@ -230,6 +231,12 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         'Accreditation number',
         'Organisation number'
       ])
+      expect($('[data-testid="lookup-form"] .govuk-radios')).toHaveLength(1)
+      expect(
+        $('[data-testid="lookup-form"] .govuk-radios').hasClass(
+          'govuk-radios--inline'
+        )
+      ).toBe(false)
       expect($('input[name="by"]:checked')).toHaveLength(0)
       expect($('input#value').attr('name')).toBe('value')
       expect($('[data-testid="looked-up"]')).toHaveLength(0)
@@ -427,7 +434,8 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
                 ]
               },
               {
-                organisationId: ORGANISATION,
+                // A Legacy document with no organisation id (RA-931).
+                organisationId: null,
                 registrationId: null,
                 applications: [
                   compared({
@@ -452,7 +460,7 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
       ])
       expect(texts($, '[data-testid="group-organisation"]')).toEqual([
         `Organisation ID ${ORGANISATION}`,
-        `Organisation ID ${ORGANISATION}`
+        'Organisation ID not held: the Legacy application holds none'
       ])
       expect(texts($, '[data-testid="application-link"]')).toEqual([
         APPLICATION,
@@ -503,6 +511,52 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         )
       }
     )
+
+    test('headings go down a level at a time: the results, each group within them, each application within its group, and its sections within it', async () => {
+      serve(() =>
+        HttpResponse.json(
+          comparisonOf(
+            compared({
+              outcome: 'withDifferences',
+              modelOnly: [registrationField()],
+              conflicts: [{ id: CONFLICT, kind: 'InterimSiteRenumbered' }]
+            })
+          )
+        )
+      )
+
+      const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+      expect(
+        $('main')
+          .find('h1, h2, h3, h4, h5, h6')
+          .map((_i, h) => [
+            [h.tagName, $(h).text().replaceAll(/\s+/g, ' ').trim()]
+          ])
+          .get()
+      ).toEqual([
+        ['h1', 'Legacy vs model'],
+        ['h2', `Results for application ID ${APPLICATION}`],
+        ['h3', `Registration ${REGISTRATION}`],
+        ['h4', `Application ${APPLICATION}`],
+        ['h5', 'Values only the model holds'],
+        ['h6', 'registration.siteName'],
+        ['h5', 'Migration conflicts']
+      ])
+    })
+
+    test("an application's outcome tag follows its heading, not inside it", async () => {
+      serve()
+
+      const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+      const heading = $('[data-testid="application-heading"]')
+      expect(heading.find('.govuk-tag')).toHaveLength(0)
+      expect(text($, heading)).toBe(`Application ${APPLICATION}`)
+      expect(heading.next().find('[data-testid="outcome"]').text().trim()).toBe(
+        'Matching'
+      )
+    })
 
     test('a matching application says all is as expected, and shows no differences', async () => {
       serve()
@@ -584,6 +638,20 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
                   acceptedByConflict: false,
                   legacyValue: null,
                   modelValue: null
+                },
+                {
+                  path: 'permitNumbers',
+                  kind: 'legacyOnly',
+                  acceptedByConflict: false,
+                  legacyValue: 'EPR/AB1234CD',
+                  modelValue: null
+                },
+                {
+                  path: 'submittedBy.jobTitle',
+                  kind: 'legacyOnly',
+                  acceptedByConflict: true,
+                  legacyValue: null,
+                  modelValue: null
                 }
               ]
             })
@@ -593,25 +661,85 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
 
       const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
 
+      expect(texts($, '[data-testid="differences"] thead th')).toEqual([
+        'Field',
+        'Kind',
+        'Explanation',
+        'Accepted by a conflict',
+        'Legacy value',
+        'Model value'
+      ])
       expect(tableRows($, '[data-testid="differences"]')).toEqual([
-        ['materialType', 'Differs', 'Yes', 'Glass', 'Plastic'],
-        ['submittedBy.fullName', 'Differs', 'No', 'Withheld', 'Withheld'],
+        [
+          'materialType',
+          'Differs',
+          'Not explained by this tool',
+          'Yes',
+          'Glass',
+          'Plastic'
+        ],
+        [
+          'submittedBy.fullName',
+          'Differs',
+          'Not explained by this tool',
+          'No',
+          'Withheld',
+          'Withheld'
+        ],
         [
           'overseasSites.sites[].siteAddress',
           'Differs',
+          'Not explained by this tool',
           'No',
           '1 M*** S*, R********',
           '2 D*** R***, A******'
         ],
-        ['submittedBy.email', 'Differs', 'No', 'm***@e******.com', 'Withheld'],
+        [
+          'submittedBy.email',
+          'Differs',
+          'Not explained by this tool',
+          'No',
+          'm***@e******.com',
+          'Withheld'
+        ],
         [
           'registration.siteName',
           'Only in the model',
+          'See values only the model holds',
           'No',
           'Not held',
           'Withheld'
+        ],
+        [
+          'permitNumbers',
+          'Legacy only',
+          'Not explained by this tool',
+          'No',
+          'EPR/AB1234CD',
+          'Not held'
+        ],
+        [
+          'submittedBy.jobTitle',
+          'Legacy only',
+          'Not explained by this tool',
+          'Yes',
+          'Withheld',
+          'Not held'
         ]
       ])
+      // Each row is named by its field, for screen readers.
+      expect(
+        texts($, '[data-testid="differences"] tbody th[scope="row"]')
+      ).toEqual([
+        'materialType',
+        'submittedBy.fullName',
+        'overseasSites.sites[].siteAddress',
+        'submittedBy.email',
+        'registration.siteName',
+        'permitNumbers',
+        'submittedBy.jobTitle'
+      ])
+      expect($('[data-testid="differences"] tbody td code')).toHaveLength(0)
       expect(text($, 'body')).not.toContain('Rotterdam')
       expect(text($, 'body')).not.toContain('mary@example.com')
     })
@@ -645,12 +773,20 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         ['Held by', 'Registration'],
         ['Model value', 'Furnace Works'],
         ['Other applications', `${SIBLING}: Same value ${OLDER}: Blank`],
-        ['Registration', REGISTRATION],
+        [
+          'Registration',
+          `${REGISTRATION} Every version of this registration ${REGISTRATION}`
+        ],
         ['First set', 'Version 1, 1 Oct 2026, 10:00: ApplicationApproved'],
         [
           'Later changes',
           'Version 3, 1 Nov 2026, 10:00: SiteRenamed (changed) Version 4, 20 Nov 2026, 09:14: SiteRemoved (cleared)'
         ]
+      ])
+      // The Registration's record page, on its Versions tab (RA-754): the
+      // page takes the registration's entity id.
+      expect(hrefs($, '[data-testid="versions-link"]')).toEqual([
+        `/operator-journey/registrations/${REGISTRATION}#versions`
       ])
       expect(hrefs($, '[data-testid="sibling-link"]')).toEqual([
         `/accreditation-applications/${SIBLING}`,
@@ -696,7 +832,10 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         ['Held by', 'Registration'],
         ['Model value', 'Furnace Works'],
         ['Other applications', `${SIBLING}: Different value`],
-        ['Registration', REGISTRATION],
+        [
+          'Registration',
+          `${REGISTRATION} Every version of this registration ${REGISTRATION}`
+        ],
         ['First set', 'No version of the registration set it'],
         ['Later changes', 'None']
       ])
@@ -796,7 +935,10 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
           comparisonOf(
             compared({
               outcome: 'acceptedConflicts',
-              conflicts: [{ id: CONFLICT, kind: 'InterimSiteRenumbered' }]
+              conflicts: [
+                { id: CONFLICT, kind: 'InterimSiteRenumbered' },
+                { id: OTHER_CONFLICT, kind: 'InterimSiteRenumbered' }
+              ]
             })
           )
         )
@@ -804,11 +946,17 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
 
       const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
 
-      expect(texts($, '[data-testid="conflicts"] li')).toEqual([
-        `Interim site renumbered ${CONFLICT}`
+      // Two conflicts of one kind: each link says which, its id hidden.
+      expect(texts($, '[data-testid="conflict-link"]')).toEqual([
+        `Interim site renumbered ${CONFLICT}`,
+        `Interim site renumbered ${OTHER_CONFLICT}`
       ])
+      expect(
+        texts($, '[data-testid="conflict-link"] .govuk-visually-hidden')
+      ).toEqual([CONFLICT, OTHER_CONFLICT])
       expect(hrefs($, '[data-testid="conflict-link"]')).toEqual([
-        `/operator-journey/migration-conflicts/${CONFLICT}`
+        `/operator-journey/migration-conflicts/${CONFLICT}`,
+        `/operator-journey/migration-conflicts/${OTHER_CONFLICT}`
       ])
       expect(errorLogs(logs)).toEqual([])
     })
@@ -824,7 +972,9 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
 
       const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
 
-      expect(text($, '[data-testid="conflict-link"]')).toBe('BrandNewKind')
+      expect(text($, '[data-testid="conflict-link"]')).toBe(
+        `BrandNewKind ${CONFLICT}`
+      )
       expect(errorLogs(logs)).toEqual([
         {
           level: 'error',

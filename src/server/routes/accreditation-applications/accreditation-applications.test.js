@@ -20,7 +20,10 @@ import {
   userWithoutRole
 } from '#/test-helpers/fake-entra.js'
 import {
+  comparedApplication,
+  comparisonHolding,
   legacyApplication,
+  unexplainedValue,
   resultsPage,
   storedApplication,
   useFakeBackend,
@@ -170,26 +173,75 @@ describe('Viewing a Legacy accreditation application', () => {
       ).toBe('page')
     })
 
-    test('links to the application compared with the domain model, by its _id (RA-931)', async () => {
+    test('has a Legacy vs model tab after the stored document, comparing the application by its _id (RA-931)', async () => {
+      const linked = useLinkedRecords({
+        modelComparison: comparisonHolding(
+          [
+            comparedApplication({
+              outcome: 'notMigrated',
+              modelOnly: [unexplainedValue()]
+            })
+          ],
+          2
+        )
+      })
       useFakeRecord(() => HttpResponse.json(storedApplication()))
 
-      const { $ } = await get(PAGE)
+      const { response, $ } = await get(PAGE)
 
-      const link = $('[data-testid="legacy-vs-model-link"]')
-      expect(link.attr('href')).toBe(
+      expect(response.statusCode).toBe(200)
+      expect(
+        linked.modelComparison.map((request) => [
+          ...new URL(request.url).searchParams
+        ])
+      ).toEqual([[['applicationId', '6716a3c09e4b2d1f8a5c7e30']]])
+      expect(
+        $('.govuk-tabs__tab')
+          .map((_i, a) => $(a).text().trim())
+          .get()
+      ).toEqual(['Stored document', 'Legacy vs model'])
+      expect(text($, '#document [data-testid="document"]')).toContain(
+        '"applicationReference": "AP27EA500500ABPL"'
+      )
+      const panel = '[data-testid="legacy-vs-model-panel"]'
+      expect(text($, `${panel} tbody tr`)).toBe(
+        '6716a3c09e4b2d1f8a5c7e30 Not migrated 1 unexplained'
+      )
+      expect(text($, '[data-testid="legacy-vs-model-left-out"]')).toBe(
+        '2 applications were found but not compared: only the first 50 are.'
+      )
+      expect($('[data-testid="legacy-vs-model-full"]').attr('href')).toBe(
         '/legacy-vs-model?applicationId=6716a3c09e4b2d1f8a5c7e30'
       )
-      expect(link.contents().first().text()).toBe('Legacy vs model')
     })
 
-    test('an application that cannot be read has no link to its comparison (RA-931)', async () => {
+    test('when the comparison fails, only its tab says so, and the record still shows (RA-931)', async () => {
+      useLinkedRecords({
+        modelComparison: () =>
+          HttpResponse.json({ code: 'boom' }, { status: 500 })
+      })
+      useFakeRecord(() => HttpResponse.json(storedApplication()))
+
+      const { response, $ } = await get(PAGE)
+
+      expect(response.statusCode).toBe(200)
+      expect(text($, '[data-testid="legacy-vs-model-unavailable"]')).toBe(
+        'The comparison with the domain model is unavailable right now. Try again later.'
+      )
+      expect($('[data-testid="unavailable"]')).toHaveLength(0)
+      expect(text($, 'h1')).toBe('Core details for A27ER5003180009GL')
+      expect($('[data-testid="document"]')).toHaveLength(1)
+    })
+
+    test('an application that cannot be read has no tabs, and is not compared (RA-931)', async () => {
+      const linked = useLinkedRecords()
       useFakeRecord(() => HttpResponse.json({ error: 'boom' }, { status: 500 }))
 
       const { $ } = await get(PAGE)
 
-      expect($('[data-testid="legacy-vs-model-link"]')).toHaveLength(0)
+      expect($('.govuk-tabs')).toHaveLength(0)
+      expect(linked.modelComparison).toHaveLength(0)
     })
-
     test('for a draft with no reference, by its id, headed by its registration number as its search row is', async () => {
       const requests = useFakeRecord(() =>
         HttpResponse.json(

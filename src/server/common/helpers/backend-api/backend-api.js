@@ -543,7 +543,9 @@ const comparedApplicationSchema = Joi.object({
     .items(
       Joi.object({
         path: Joi.string().required(),
-        kind: Joi.string().valid('modelOnly', 'differs').required(),
+        kind: Joi.string()
+          .valid('modelOnly', 'legacyOnly', 'differs')
+          .required(),
         acceptedByConflict: Joi.boolean().required(),
         legacyValue: textOrNull,
         modelValue: textOrNull
@@ -570,7 +572,8 @@ const modelComparisonSchema = Joi.object({
   groups: Joi.array()
     .items(
       Joi.object({
-        organisationId: Joi.string().required(),
+        // Null when the Legacy document holds none.
+        organisationId: Joi.string().allow(null).required(),
         registrationId: Joi.string().allow(null).required(),
         applications: Joi.array().items(comparedApplicationSchema).required()
       }).unknown(true)

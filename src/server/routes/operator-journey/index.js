@@ -16,7 +16,7 @@ import {
   panelUnavailable
 } from '#/server/common/helpers/linked-records.js'
 import { OPERATOR_JOURNEY_LINKS } from '#/server/common/helpers/linked-record-pages.js'
-import { legacyVsModelHref } from '#/server/common/helpers/legacy-vs-model.js'
+import { legacyVsModelTab } from '#/server/common/helpers/legacy-vs-model-tab.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import {
   FORMER_APPLICATIONS_TYPE,
@@ -252,10 +252,19 @@ async function recordPage({ type, page, recordId, record }, context) {
   const versions = versionList && maskPersonalData(versionList.versions)
   const resolve = linkResolver(context)
   const links = OPERATOR_JOURNEY_LINKS[type.value]
-  const [details, linked, documentLinked] = await Promise.all([
+  const [details, linked, documentLinked, legacyVsModel] = await Promise.all([
     coreDetails({ type, page, recordId, document, versions }, resolve, logger),
     linkedRecordsPanel(links, { document, id: recordId }, resolve),
-    documentLinks(links, { document: shown, id: recordId }, resolve)
+    documentLinks(links, { document: shown, id: recordId }, resolve),
+    // RA-931: the record's Legacy applications compared with the model, by
+    // the current version's identifier; asked only of a record type that
+    // has one.
+    page.legacyVsModel &&
+      legacyVsModelTab(
+        page.legacyVsModel.by,
+        page.legacyVsModel.value(document, recordId),
+        logger
+      )
   ])
   // The reference, the first core detail, read once.
   const title = details[0].value ?? recordId
@@ -275,14 +284,7 @@ async function recordPage({ type, page, recordId, record }, context) {
     details,
     linked,
     lines: documentLines(shown, documentLinked.linkFor),
-    // RA-931: the record's Legacy applications compared with the model, by
-    // the current version's identifier.
-    legacyVsModelHref:
-      page.legacyVsModel &&
-      legacyVsModelHref(
-        page.legacyVsModel.by,
-        page.legacyVsModel.value(document, recordId)
-      ),
+    legacyVsModel,
     ...(versions && {
       caption: versionCaption(shownVersion, versionList.totalVersions),
       documentTab: shownVersion.isCurrent

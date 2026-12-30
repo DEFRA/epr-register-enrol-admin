@@ -7,6 +7,9 @@
  * up by.
  */
 
+import { RECORD_PATH } from './legacy-application.js'
+import { TAG_COLOURS } from './tag-colours.js'
+
 export const LEGACY_VS_MODEL_PATH = '/legacy-vs-model'
 
 /**
@@ -23,16 +26,33 @@ export const LOOKUP_IDENTIFIERS = [
 export const LOOKUP_NAMES = LOOKUP_IDENTIFIERS.map(({ value }) => value)
 
 /**
- * The Legacy vs model page for one identifier, or nothing when there is no
- * value to look up: a record that holds no such number gets no link.
+ * A record's identifier as the page looks it up: its text, trimmed, or
+ * nothing when the record holds none (absent, null or blank).
  *
- * @param {'applicationId' | 'registrationNumber' | 'accreditationNumber' | 'organisationNumber'} by
  * @param {string | number | null | undefined} value
  * @returns {string | undefined}
  */
-export function legacyVsModelHref(by, value) {
-  const text = value === undefined || value === null ? '' : String(value)
-  return text.trim()
-    ? `${LEGACY_VS_MODEL_PATH}?${new URLSearchParams([[by, text.trim()]])}`
-    : undefined
+export const lookupValue = (value) => String(value ?? '').trim() || undefined
+
+/**
+ * The Legacy vs model page for one identifier.
+ *
+ * @param {'applicationId' | 'registrationNumber' | 'accreditationNumber' | 'organisationNumber'} by
+ * @param {string} value as lookupValue gives it
+ * @returns {string}
+ */
+export const legacyVsModelHref = (by, value) =>
+  `${LEGACY_VS_MODEL_PATH}?${new URLSearchParams([[by, value]])}`
+
+/** Each comparison outcome's words and GOV.UK tag colour. */
+export const OUTCOMES = {
+  matching: { text: 'Matching', classes: TAG_COLOURS.green },
+  acceptedConflicts: { text: 'Accepted conflicts', classes: TAG_COLOURS.blue },
+  withDifferences: { text: 'With differences', classes: TAG_COLOURS.red },
+  notMigrated: { text: 'Not migrated', classes: TAG_COLOURS.grey },
+  unreadable: { text: 'Unreadable', classes: TAG_COLOURS.orange }
 }
+
+/** A compared application's Legacy record page, by its `_id`. */
+export const legacyApplicationHref = (applicationId) =>
+  `${RECORD_PATH}/${encodeURIComponent(applicationId)}`

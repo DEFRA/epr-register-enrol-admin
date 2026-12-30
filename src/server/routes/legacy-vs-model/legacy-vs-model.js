@@ -2,20 +2,18 @@ import Joi from 'joi'
 
 import {
   LOOKUP_IDENTIFIERS,
-  LOOKUP_NAMES
+  LOOKUP_NAMES,
+  OUTCOMES,
+  legacyApplicationHref
 } from '#/server/common/helpers/legacy-vs-model.js'
 import { MODEL_COMPARISONS_PATH } from '#/server/common/helpers/backend-api/backend-api.js'
-import {
-  RECORD_PATH,
-  statusTag
-} from '#/server/common/helpers/legacy-application.js'
+import { statusTag } from '#/server/common/helpers/legacy-application.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import {
   MIGRATION_CONFLICTS,
   kindText
 } from '#/server/common/helpers/migration-conflict-record-type.js'
 import { operatorJourneyRecordHref } from '#/server/common/helpers/record-type-helpers.js'
-import { TAG_COLOURS } from '#/server/common/helpers/tag-colours.js'
 import { ukDateTimeText } from '#/server/common/helpers/uk-date-time.js'
 
 /**
@@ -160,14 +158,6 @@ export function identifierText(by) {
   return text[0].toLowerCase() + text.slice(1)
 }
 
-const OUTCOMES = {
-  matching: { text: 'Matching', classes: TAG_COLOURS.green },
-  acceptedConflicts: { text: 'Accepted conflicts', classes: TAG_COLOURS.blue },
-  withDifferences: { text: 'With differences', classes: TAG_COLOURS.red },
-  notMigrated: { text: 'Not migrated', classes: TAG_COLOURS.grey },
-  unreadable: { text: 'Unreadable', classes: TAG_COLOURS.orange }
-}
-
 const REASONS = {
   SiblingHoldsValue: 'Another application in the group holds the value',
   PreviousNumberOfSibling:
@@ -184,10 +174,28 @@ const SIBLING_VALUES = {
 }
 
 const WITHHELD = 'Withheld'
+const NOT_HELD = 'Not held'
 const PERSONAL = 'Personal data: not shown'
 
-const legacyHref = (applicationId) =>
-  `${RECORD_PATH}/${encodeURIComponent(applicationId)}`
+// What each kind of difference is called; only a model-only value is
+// explained by the comparison (its own section below the table), the rest
+// are not (RA-931 spec: "flagged as 'not explained by this tool'").
+const DIFFERENCE_KINDS = {
+  modelOnly: {
+    text: 'Only in the model',
+    explanation: 'See values only the model holds'
+  },
+  legacyOnly: {
+    text: 'Legacy only',
+    explanation: 'Not explained by this tool'
+  },
+  differs: { text: 'Differs', explanation: 'Not explained by this tool' }
+}
+
+// The side that holds no value for the kind: the Legacy application for a
+// model-only field, the model for a Legacy-only one. Any other value not
+// sent was withheld.
+const NOT_HELD_BY = { modelOnly: 'legacy', legacyOnly: 'model' }
 
 const dateText = (instant) => (instant ? ukDateTimeText(instant) : undefined)
 
@@ -210,22 +218,28 @@ export function maskedValue(path, value) {
   return keys.reduce((held, key) => held[key], maskPersonalData(nested))
 }
 
-const differenceRow = ({
+function differenceRow({
   path,
   kind,
   acceptedByConflict,
   legacyValue,
   modelValue
-}) => ({
-  path,
-  kind: kind === 'modelOnly' ? 'Only in the model' : 'Differs',
-  accepted: acceptedByConflict ? 'Yes' : 'No',
-  // The Legacy application holds nothing for a field only the model holds.
-  legacyValue:
-    maskedValue(path, legacyValue) ??
-    (kind === 'modelOnly' ? 'Not held' : WITHHELD),
-  modelValue: maskedValue(path, modelValue) ?? WITHHELD
-})
+}) {
+  const notSent = (side) => (NOT_HELD_BY[kind] === side ? NOT_HELD : WITHHELD)
+  return {
+    path,
+    kind: DIFFERENCE_KINDS[kind].text,
+    explanation: DIFFERENCE_KINDS[kind].explanation,
+    accepted: acceptedByConflict ? 'Yes' : 'No',
+    legacyValue: maskedValue(path, legacyValue) ?? notSent('legacy'),
+    modelValue: maskedValue(path, modelValue) ?? notSent('model')
+  }
+}
+
+// The Registration's Operator journey record page, on its Versions tab: the
+// page takes the registration's entity id, and the tab's panel is #versions.
+const versionsHref = (registrationId) =>
+  `${operatorJourneyRecordHref({ value: 'registrations' }, registrationId)}#versions`
 
 const versionChange = ({ version, validFrom, reason, change }) => ({
   version,
@@ -246,11 +260,12 @@ function modelOnlyField(field) {
       : (maskedValue(field.path, field.modelValue) ?? WITHHELD),
     siblings: field.siblings.map(({ applicationId, value }) => ({
       applicationId,
-      href: legacyHref(applicationId),
+      href: legacyApplicationHref(applicationId),
       value: SIBLING_VALUES[value]
     })),
     history: history && {
       registrationId: history.registrationId,
+      versionsHref: versionsHref(history.registrationId),
       firstSet: history.firstSet && versionChange(history.firstSet),
       laterChanges: history.laterChanges.map(versionChange)
     },
@@ -265,7 +280,7 @@ function modelOnlyField(field) {
 function applicationView(application, logger) {
   return {
     applicationId: application.applicationId,
-    href: legacyHref(application.applicationId),
+    href: legacyApplicationHref(application.applicationId),
     status:
       application.applicationStatus && statusTag(application.applicationStatus),
     updatedAt: dateText(application.updatedAt),

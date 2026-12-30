@@ -19,9 +19,9 @@
 {% macro modelOnlyField(field) %}
   <div class="govuk-summary-card" data-testid="model-only-field">
     <div class="govuk-summary-card__title-wrapper">
-      <h5 class="govuk-summary-card__title">
+      <h6 class="govuk-summary-card__title">
         <code data-testid="model-only-path">{{ field.path }}</code>
-      </h5>
+      </h6>
       <div class="govuk-summary-card__actions">
         {% if field.explained %}
           {{ govukTag({ text: "Explained", classes: "govuk-tag--green", attributes: { "data-testid": "explained" } }) }}
@@ -67,7 +67,10 @@
         {% if field.history %}
           <div class="govuk-summary-list__row">
             <dt class="govuk-summary-list__key">Registration</dt>
-            <dd class="govuk-summary-list__value app-details__reference">{{ field.history.registrationId }}</dd>
+            <dd class="govuk-summary-list__value">
+              <span class="app-details__reference">{{ field.history.registrationId }}</span>
+              <a class="govuk-link govuk-!-display-block" href="{{ field.history.versionsHref }}" data-testid="versions-link">Every version of this registration<span class="govuk-visually-hidden"> {{ field.history.registrationId }}</span></a>
+            </dd>
           </div>
           <div class="govuk-summary-list__row">
             <dt class="govuk-summary-list__key">First set</dt>
@@ -118,10 +121,10 @@
 
 {% macro application(app) %}
   <section class="govuk-!-margin-bottom-8" data-testid="application">
-    <h3 class="govuk-heading-s">
+    <h4 class="govuk-heading-s govuk-!-margin-bottom-2" data-testid="application-heading">
       Application <a class="govuk-link app-details__reference" href="{{ app.href }}" data-testid="application-link">{{ app.applicationId }}</a>
-      {{ govukTag({ text: app.outcome.text, classes: app.outcome.classes, attributes: { "data-testid": "outcome" } }) }}
-    </h3>
+    </h4>
+    <p class="govuk-body govuk-!-margin-bottom-2">{{ govukTag({ text: app.outcome.text, classes: app.outcome.classes, attributes: { "data-testid": "outcome" } }) }}</p>
     {% if app.allAsExpected %}
       <p class="govuk-body" data-testid="all-as-expected">All as expected</p>
     {% endif %}
@@ -154,6 +157,7 @@
           <tr class="govuk-table__row">
             <th scope="col" class="govuk-table__header">Field</th>
             <th scope="col" class="govuk-table__header">Kind</th>
+            <th scope="col" class="govuk-table__header">Explanation</th>
             <th scope="col" class="govuk-table__header">Accepted by a conflict</th>
             <th scope="col" class="govuk-table__header">Legacy value</th>
             <th scope="col" class="govuk-table__header">Model value</th>
@@ -162,8 +166,9 @@
         <tbody class="govuk-table__body">
           {% for row in app.differences %}
             <tr class="govuk-table__row">
-              <td class="govuk-table__cell"><code>{{ row.path }}</code></td>
+              <th scope="row" class="govuk-table__header"><code>{{ row.path }}</code></th>
               <td class="govuk-table__cell">{{ row.kind }}</td>
+              <td class="govuk-table__cell">{{ row.explanation }}</td>
               <td class="govuk-table__cell">{{ row.accepted }}</td>
               <td class="govuk-table__cell">{{ row.legacyValue }}</td>
               <td class="govuk-table__cell">{{ row.modelValue }}</td>
@@ -174,17 +179,17 @@
     {% endif %}
 
     {% if app.modelOnly.length %}
-      <h4 class="govuk-heading-s">Values only the model holds</h4>
+      <h5 class="govuk-heading-s">Values only the model holds</h5>
       {% for field in app.modelOnly %}
         {{ modelOnlyField(field) }}
       {% endfor %}
     {% endif %}
 
     {% if app.conflicts.length %}
-      <h4 class="govuk-heading-s">Migration conflicts</h4>
+      <h5 class="govuk-heading-s">Migration conflicts</h5>
       <ul class="govuk-list" data-testid="conflicts">
         {% for conflict in app.conflicts %}
-          <li><a class="govuk-link" href="{{ conflict.href }}" data-testid="conflict-link">{{ conflict.kind }}</a> <span class="app-details__reference">{{ conflict.id }}</span></li>
+          <li><a class="govuk-link" href="{{ conflict.href }}" data-testid="conflict-link">{{ conflict.kind }}<span class="govuk-visually-hidden"> {{ conflict.id }}</span></a> <span class="app-details__reference" aria-hidden="true">{{ conflict.id }}</span></li>
         {% endfor %}
       </ul>
     {% endif %}
@@ -212,7 +217,7 @@
       name: "by",
       fieldset: { legend: { text: "Look up by", classes: "govuk-fieldset__legend--s" } },
       items: identifierItems,
-      classes: "govuk-radios--small govuk-radios--inline",
+      classes: "govuk-radios--small",
       errorMessage: errorByField.by
     }) }}
     {{ govukInput({
@@ -243,14 +248,20 @@
 
     {% for group in comparison.groups %}
       <section class="govuk-!-margin-bottom-9" data-testid="group">
-        <h2 class="govuk-heading-m" data-testid="group-heading">
+        <h3 class="govuk-heading-m" data-testid="group-heading">
           {%- if group.registrationId -%}
             Registration <span class="app-details__reference">{{ group.registrationId }}</span>
           {%- else -%}
             No registration ID: a group of one
           {%- endif -%}
-        </h2>
-        <p class="govuk-body-s" data-testid="group-organisation">Organisation ID <span class="app-details__reference">{{ group.organisationId }}</span></p>
+        </h3>
+        <p class="govuk-body-s" data-testid="group-organisation">
+          {%- if group.organisationId -%}
+            Organisation ID <span class="app-details__reference">{{ group.organisationId }}</span>
+          {%- else -%}
+            Organisation ID not held: the Legacy application holds none
+          {%- endif -%}
+        </p>
         {% for app in group.applications %}
           {{ application(app) }}
         {% endfor %}

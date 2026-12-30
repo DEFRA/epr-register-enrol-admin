@@ -16,6 +16,7 @@ import {
   panelUnavailable
 } from '#/server/common/helpers/linked-records.js'
 import { OPERATOR_JOURNEY_LINKS } from '#/server/common/helpers/linked-record-pages.js'
+import { legacyVsModelHref } from '#/server/common/helpers/legacy-vs-model.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
 import {
   FORMER_APPLICATIONS_TYPE,
@@ -274,6 +275,14 @@ async function recordPage({ type, page, recordId, record }, context) {
     details,
     linked,
     lines: documentLines(shown, documentLinked.linkFor),
+    // RA-931: the record's Legacy applications compared with the model, by
+    // the current version's identifier.
+    legacyVsModelHref:
+      page.legacyVsModel &&
+      legacyVsModelHref(
+        page.legacyVsModel.by,
+        page.legacyVsModel.value(document, recordId)
+      ),
     ...(versions && {
       caption: versionCaption(shownVersion, versionList.totalVersions),
       documentTab: shownVersion.isCurrent

@@ -170,6 +170,26 @@ describe('Viewing a Legacy accreditation application', () => {
       ).toBe('page')
     })
 
+    test('links to the application compared with the domain model, by its _id (RA-931)', async () => {
+      useFakeRecord(() => HttpResponse.json(storedApplication()))
+
+      const { $ } = await get(PAGE)
+
+      const link = $('[data-testid="legacy-vs-model-link"]')
+      expect(link.attr('href')).toBe(
+        '/legacy-vs-model?applicationId=6716a3c09e4b2d1f8a5c7e30'
+      )
+      expect(link.contents().first().text()).toBe('Legacy vs model')
+    })
+
+    test('an application that cannot be read has no link to its comparison (RA-931)', async () => {
+      useFakeRecord(() => HttpResponse.json({ error: 'boom' }, { status: 500 }))
+
+      const { $ } = await get(PAGE)
+
+      expect($('[data-testid="legacy-vs-model-link"]')).toHaveLength(0)
+    })
+
     test('for a draft with no reference, by its id, headed by its registration number as its search row is', async () => {
       const requests = useFakeRecord(() =>
         HttpResponse.json(

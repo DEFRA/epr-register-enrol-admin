@@ -28,6 +28,10 @@
   </div>
 
   {% if lines %}
+    {% if legacyVsModelHref %}
+      <p class="govuk-body"><a class="govuk-link" href="{{ legacyVsModelHref }}" data-testid="legacy-vs-model-link">Legacy vs model<span class="govuk-visually-hidden">: compare with the domain model</span></a></p>
+    {% endif %}
+
     {% set documentPanel %}
       {% if caption %}
         <p class="govuk-body-s" data-testid="version-caption">{{ caption }}</p>

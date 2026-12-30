@@ -1530,4 +1530,105 @@ describe('Viewing an Operator journey record', () => {
       }
     )
   })
+
+  describe('the link to Legacy vs model (RA-931)', () => {
+    const VERSION = '6650f1c2a1b2c3d4e5f60b02'
+    const legacyVsModelLink = ($) =>
+      $('[data-testid="legacy-vs-model-link"]').attr('href')
+
+    // A versioned record's one version, and its document.
+    function serveVersioned(type, fields) {
+      useFakeOperatorJourney(`${API}/${type}/${ENTITY}/versions`, () =>
+        versionsResponse([versionItem({ id: VERSION, status: 'Approved' })])
+      )
+      useFakeOperatorJourney(`${API}/${type}/${VERSION}`, () =>
+        HttpResponse.json({
+          _id: { $oid: VERSION },
+          entityId: { $oid: ENTITY },
+          version: 4,
+          status: 'Approved',
+          ...fields
+        })
+      )
+    }
+
+    test("an application's links by its entity ID, its Legacy application's _id", async () => {
+      serveVersioned('applications', {
+        applicationType: 'Accreditation',
+        applicationReference: 'AP27EA500500ABPL'
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect(legacyVsModelLink($)).toBe(
+        `/legacy-vs-model?applicationId=${ENTITY}`
+      )
+      expect(text($, '[data-testid="legacy-vs-model-link"]')).toContain(
+        'Legacy vs model'
+      )
+    })
+
+    test("a registration's links by its registration number", async () => {
+      serveVersioned('registrations', {
+        registrationNumber: 'R25ER5001120018PL',
+        material: 'Plastic'
+      })
+
+      const { $ } = await get(`/operator-journey/registrations/${ENTITY}`)
+
+      expect(legacyVsModelLink($)).toBe(
+        '/legacy-vs-model?registrationNumber=R25ER5001120018PL'
+      )
+    })
+
+    test.each([
+      ['no registration number', undefined],
+      ['a blank registration number', ' ']
+    ])('a registration with %s has no link', async (_case, number) => {
+      serveVersioned('registrations', {
+        registrationNumber: number,
+        material: 'Plastic'
+      })
+
+      const { response, $ } = await get(
+        `/operator-journey/registrations/${ENTITY}`
+      )
+
+      expect(response.statusCode).toBe(200)
+      expect($('[data-testid="core-details"]')).toHaveLength(1)
+      expect($('[data-testid="legacy-vs-model-link"]')).toHaveLength(0)
+    })
+
+    test("an organisation's links by its organisation number", async () => {
+      useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
+        HttpResponse.json(storedOrganisation())
+      )
+
+      const { $ } = await get(`/operator-journey/organisations/${ORGANISATION}`)
+
+      expect(legacyVsModelLink($)).toBe(
+        '/legacy-vs-model?organisationNumber=500112'
+      )
+    })
+
+    test('an organisation with no organisation number has no link', async () => {
+      useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
+        HttpResponse.json(storedOrganisation({ organisationNumber: undefined }))
+      )
+
+      const { $ } = await get(`/operator-journey/organisations/${ORGANISATION}`)
+
+      expect($('[data-testid="core-details"]')).toHaveLength(1)
+      expect($('[data-testid="legacy-vs-model-link"]')).toHaveLength(0)
+    })
+
+    test('an accreditation has no link: the comparison is of applications, registrations and organisations', async () => {
+      serve()
+
+      const { $ } = await get(PAGE)
+
+      expect($('[data-testid="core-details"]')).toHaveLength(1)
+      expect($('[data-testid="legacy-vs-model-link"]')).toHaveLength(0)
+    })
+  })
 })

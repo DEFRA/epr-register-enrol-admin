@@ -12,6 +12,7 @@ import {
   panelUnavailable
 } from '#/server/common/helpers/linked-records.js'
 import { LEGACY_APPLICATION_LINKS } from '#/server/common/helpers/linked-record-pages.js'
+import { legacyVsModelHref } from '#/server/common/helpers/legacy-vs-model.js'
 import { coreDetails, recordTitle, referenceParam } from './record.js'
 
 const VIEW_AUDIT = 'view-legacy-accreditation-application'
@@ -96,7 +97,9 @@ export const accreditationApplications = {
               linkedUnavailable:
                 (panelUnavailable(linked) || documentLinked.unavailable) &&
                 `${LINKED_RECORDS_UNAVAILABLE} Try again later.`,
-              lines: documentLines(document, documentLinked.linkFor)
+              lines: documentLines(document, documentLinked.linkFor),
+              // RA-931: this application compared with the domain model.
+              legacyVsModelHref: legacyVsModelHref('applicationId', record.id)
             })
             .header('cache-control', 'no-store')
         }

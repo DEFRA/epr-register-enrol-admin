@@ -1819,9 +1819,31 @@ describe('Viewing an Operator journey record', () => {
         0
       )
       expect(text($, '[data-testid="legacy-vs-model-left-out"]')).toBe(
-        '3 applications were found but not compared: only the first 50 are.'
+        '3 applications were found but not compared: a lookup compares at most 50 applications and stops at a time limit.'
       )
       expect(text($, `${panel} tbody tr td:nth-child(2)`)).toBe('Matching')
+    })
+
+    test('conflicts that could not be read say so in the tab, and the list is not all as expected', async () => {
+      serveApplicationRecord()
+      useLinkedRecords({
+        modelComparison: comparisonHolding([
+          comparedApplication({
+            applicationId: LEGACY,
+            conflictsUnreadableKind: 'MongoBsonInvalid'
+          })
+        ])
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect(
+        text($, '[data-testid="legacy-vs-model-conflicts-unreadable"]')
+      ).toBe('Could not be read')
+      expect($('[data-testid="legacy-vs-model-conflicts"]')).toHaveLength(0)
+      expect($('[data-testid="legacy-vs-model-all-as-expected"]')).toHaveLength(
+        0
+      )
     })
 
     test('the unexplained count is the model-only values not explained, whatever their reason', async () => {

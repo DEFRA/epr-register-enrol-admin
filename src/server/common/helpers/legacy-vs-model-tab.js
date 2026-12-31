@@ -38,7 +38,8 @@ const summaryRow = (application, index, logger) => ({
   notCompared: NOT_COMPARED.has(application.outcome),
   unexplained: application.modelOnly.filter(({ explained }) => !explained)
     .length,
-  conflicts: conflictLinks(application.conflicts, logger)
+  conflicts: conflictLinks(application.conflicts, logger),
+  conflictsUnknown: Boolean(application.conflictsUnreadableKind)
 })
 
 /**
@@ -75,12 +76,14 @@ export async function legacyVsModelTab(by, value, logger) {
     fullHref,
     notice: legacyStateNotice(comparison.legacyState),
     applications,
-    // Not all as expected while applications were left out: they weren't
-    // compared.
+    // Not all as expected while applications were left out (they weren't
+    // compared) or their conflicts couldn't be read.
     allAsExpected:
       applications.length > 0 &&
       comparison.applicationsLeftOut === 0 &&
-      applications.every(({ matching }) => matching),
+      applications.every(
+        ({ matching, conflictsUnknown }) => matching && !conflictsUnknown
+      ),
     leftOut: comparison.applicationsLeftOut
   }
 }

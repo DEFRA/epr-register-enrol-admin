@@ -51,6 +51,7 @@ const compared = (overrides = {}) => ({
   differences: [],
   modelOnly: [],
   conflicts: [],
+  conflictsUnreadableKind: null,
   ...overrides
 })
 
@@ -643,6 +644,35 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
       )
     })
 
+    test('conflicts that could not be read say so, rather than that there are none', async () => {
+      serve(() =>
+        HttpResponse.json(
+          comparisonOf(
+            compared({ conflictsUnreadableKind: 'MongoBsonInvalid' })
+          )
+        )
+      )
+
+      const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+      expect(text($, '[data-testid="conflicts-unreadable"]')).toBe(
+        'Could not be read: MongoBsonInvalid'
+      )
+      expect($('[data-testid="conflicts"]')).toHaveLength(0)
+      expect(text($, '[data-testid="outcome"]')).toBe('Matching')
+    })
+
+    test('a backend that sends no conflictsUnreadableKind still renders the page', async () => {
+      const { conflictsUnreadableKind, ...older } = compared()
+      serve(() => HttpResponse.json(comparisonOf(older)))
+
+      const { response, $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+      expect(conflictsUnreadableKind).toBeNull()
+      expect(response.statusCode).toBe(200)
+      expect($('[data-testid="conflicts-unreadable"]')).toHaveLength(0)
+    })
+
     test('a reason for being unreadable is only shown for an unreadable application', async () => {
       serve(() =>
         HttpResponse.json(
@@ -1176,8 +1206,14 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
     })
 
     test.each([
-      [3, '3 applications were found but not compared: only the first 50 are.'],
-      [1, '1 application was found but not compared: only the first 50 are.']
+      [
+        3,
+        '3 applications were found but not compared: a lookup compares at most 50 applications and stops at a time limit.'
+      ],
+      [
+        1,
+        '1 application was found but not compared: a lookup compares at most 50 applications and stops at a time limit.'
+      ]
     ])(
       'when %i applications were left out, says how many were not compared',
       async (leftOut, words) => {
@@ -1190,6 +1226,31 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         expect(text($, '[data-testid="left-out"]')).toBe(words)
       }
     )
+
+    test('when fewer than 50 were found and the time limit left some out, the reason covers it', async () => {
+      serve(() =>
+        HttpResponse.json(
+          comparison({
+            groups: [
+              {
+                organisationId: ORGANISATION,
+                registrationId: REGISTRATION,
+                applications: [compared(), compared({ applicationId: SIBLING })]
+              }
+            ],
+            applicationsLeftOut: 8
+          })
+        )
+      )
+
+      const { $ } = await get(`${PAGE}?organisationNumber=500318`)
+
+      expect($('[data-testid="application-link"]')).toHaveLength(2)
+      expect(text($, '[data-testid="left-out"]')).toBe(
+        '8 applications were found but not compared: a lookup compares at most 50 applications and stops at a time limit.'
+      )
+      expect(text($, '[data-testid="left-out"]')).not.toContain('first 50')
+    })
 
     test('when none were left out, says nothing about it', async () => {
       serve()

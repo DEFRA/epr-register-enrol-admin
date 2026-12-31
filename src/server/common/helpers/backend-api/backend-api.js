@@ -562,7 +562,11 @@ const comparedApplicationSchema = Joi.object({
         kind: Joi.string().required()
       }).unknown(true)
     )
-    .required()
+    .required(),
+  // Set when the conflicts naming the application could not be read: then
+  // `conflicts` is empty because they are unknown, not because there are
+  // none. Optional so a backend without it still renders.
+  conflictsUnreadableKind: Joi.string().allow(null, '')
 }).unknown(true)
 
 const modelComparisonSchema = Joi.object({

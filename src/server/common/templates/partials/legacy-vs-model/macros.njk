@@ -49,7 +49,9 @@
                   {%- endif -%}
                 </td>
                 <td class="govuk-table__cell">
-                  {%- if app.conflicts.length -%}
+                  {%- if app.conflictsUnknown -%}
+                    <span data-testid="legacy-vs-model-conflicts-unreadable">Could not be read</span>
+                  {%- elif app.conflicts.length -%}
                     <ul class="govuk-list" data-testid="legacy-vs-model-conflicts">
                       {% for conflict in app.conflicts %}
                         <li><a class="govuk-link" href="{{ conflict.href }}" data-testid="legacy-vs-model-conflict">{{ conflict.kind }}<span class="govuk-visually-hidden"> {{ conflict.id }}</span></a></li>
@@ -68,7 +70,7 @@
       {% endif %}
       {% if tab.leftOut > 0 %}
         {{ govukInsetText({
-          text: tab.leftOut + (" application was" if tab.leftOut == 1 else " applications were") + " found but not compared: only the first 50 are.",
+          text: tab.leftOut + (" application was" if tab.leftOut == 1 else " applications were") + " found but not compared: a lookup compares at most 50 applications and stops at a time limit.",
           attributes: { "data-testid": "legacy-vs-model-left-out" }
         }) }}
       {% endif %}

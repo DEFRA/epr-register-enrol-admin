@@ -314,7 +314,8 @@ function applicationView(application, index, logger) {
         : undefined,
     differences: application.differences.map(differenceRow),
     modelOnly: application.modelOnly.map(modelOnlyField),
-    conflicts: conflictLinks(application.conflicts, logger)
+    conflicts: conflictLinks(application.conflicts, logger),
+    conflictsUnreadableKind: application.conflictsUnreadableKind || undefined
   }
 }
 

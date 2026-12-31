@@ -188,7 +188,10 @@
       {% endfor %}
     {% endif %}
 
-    {% if app.conflicts.length %}
+    {% if app.conflictsUnreadableKind %}
+      <h5 class="govuk-heading-s">Migration conflicts</h5>
+      <p class="govuk-body" data-testid="conflicts-unreadable">Could not be read: {{ app.conflictsUnreadableKind }}</p>
+    {% elif app.conflicts.length %}
       <h5 class="govuk-heading-s">Migration conflicts</h5>
       <ul class="govuk-list" data-testid="conflicts">
         {% for conflict in app.conflicts %}
@@ -248,7 +251,7 @@
 
     {% if comparison.leftOut > 0 %}
       {{ govukInsetText({
-        text: comparison.leftOut + (" application was" if comparison.leftOut == 1 else " applications were") + " found but not compared: only the first 50 are.",
+        text: comparison.leftOut + (" application was" if comparison.leftOut == 1 else " applications were") + " found but not compared: a lookup compares at most 50 applications and stops at a time limit.",
         attributes: { "data-testid": "left-out" }
       }) }}
     {% endif %}

@@ -419,6 +419,7 @@ export const comparedApplication = (overrides = {}) => ({
   differences: [],
   modelOnly: [],
   conflicts: [],
+  conflictsUnreadableKind: null,
   ...overrides
 })
 

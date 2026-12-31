@@ -210,7 +210,7 @@ describe('Viewing a Legacy accreditation application', () => {
         '6716a3c09e4b2d1f8a5c7e30 Treated as newest With differences 1 unexplained None'
       )
       expect(text($, '[data-testid="legacy-vs-model-left-out"]')).toBe(
-        '2 applications were found but not compared: only the first 50 are.'
+        '2 applications were found but not compared: a lookup compares at most 50 applications and stops at a time limit.'
       )
       expect($('[data-testid="legacy-vs-model-full"]').attr('href')).toBe(
         '/legacy-vs-model?applicationId=6716a3c09e4b2d1f8a5c7e30'

@@ -1,0 +1,285 @@
+{% extends 'layouts/page.njk' %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+{% from "partials/unavailable/macros.njk" import unavailableBanner %}
+
+{# RA-931: Legacy accreditation applications compared with the domain model, #}
+{# on request, by one identifier. Read-only. #}
+
+{% macro valueOrHint(value, hint = "None") %}
+  {%- if value -%}{{ value }}{%- else -%}<span class="govuk-hint govuk-!-margin-bottom-0">{{ hint }}</span>{%- endif -%}
+{% endmacro %}
+
+{% macro modelOnlyField(field) %}
+  <div class="govuk-summary-card" data-testid="model-only-field">
+    <div class="govuk-summary-card__title-wrapper">
+      <h6 class="govuk-summary-card__title">
+        <code data-testid="model-only-path">{{ field.path }}</code>
+      </h6>
+      <div class="govuk-summary-card__actions">
+        {% if field.explained %}
+          {{ govukTag({ text: "Explained", classes: "govuk-tag--green", attributes: { "data-testid": "explained" } }) }}
+        {% else %}
+          {{ govukTag({ text: "Unexplained", classes: "govuk-tag--red", attributes: { "data-testid": "explained" } }) }}
+        {% endif %}
+      </div>
+    </div>
+    <div class="govuk-summary-card__content">
+      {% if not field.explained %}
+        {{ govukWarningText({
+          text: "Unexplained: nothing in the Legacy applications or ReEx accounts for this value.",
+          attributes: { "data-testid": "unexplained-warning" }
+        }) }}
+      {% endif %}
+      <dl class="govuk-summary-list" data-testid="model-only-details">
+        <div class="govuk-summary-list__row">
+          <dt class="govuk-summary-list__key">Reason</dt>
+          <dd class="govuk-summary-list__value">{{ field.reason }}</dd>
+        </div>
+        <div class="govuk-summary-list__row">
+          <dt class="govuk-summary-list__key">Held by</dt>
+          <dd class="govuk-summary-list__value">{{ field.level }}</dd>
+        </div>
+        <div class="govuk-summary-list__row">
+          <dt class="govuk-summary-list__key">Model value</dt>
+          <dd class="govuk-summary-list__value">{{ field.value }}</dd>
+        </div>
+        <div class="govuk-summary-list__row">
+          <dt class="govuk-summary-list__key">Other applications</dt>
+          <dd class="govuk-summary-list__value">
+            {% if field.siblings.length %}
+              <ul class="govuk-list" data-testid="siblings">
+                {% for sibling in field.siblings %}
+                  <li><a class="govuk-link app-details__reference" href="{{ sibling.href }}" data-testid="sibling-link">{{ sibling.applicationId }}</a>: {{ sibling.value }}</li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              {{ valueOrHint(undefined) }}
+            {% endif %}
+          </dd>
+        </div>
+        {% if field.history %}
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Registration</dt>
+            <dd class="govuk-summary-list__value">
+              <span class="app-details__reference">{{ field.history.registrationId }}</span>
+              <a class="govuk-link govuk-!-display-block" href="{{ field.history.versionsHref }}" data-testid="versions-link">Every version of this registration<span class="govuk-visually-hidden"> {{ field.history.registrationId }}</span></a>
+            </dd>
+          </div>
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">First set</dt>
+            <dd class="govuk-summary-list__value" data-testid="first-set">
+              {%- if field.history.firstSet -%}
+                Version {{ field.history.firstSet.version }}, {{ field.history.firstSet.validFrom }}: {{ field.history.firstSet.reason }}
+              {%- else -%}
+                {{ valueOrHint(undefined, "No version of the registration set it") }}
+              {%- endif -%}
+            </dd>
+          </div>
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Later changes</dt>
+            <dd class="govuk-summary-list__value">
+              {% if field.history.laterChanges.length %}
+                <ul class="govuk-list" data-testid="later-changes">
+                  {% for change in field.history.laterChanges %}
+                    <li>Version {{ change.version }}, {{ change.validFrom }}: {{ change.reason }} ({{ change.change }})</li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                {{ valueOrHint(undefined) }}
+              {% endif %}
+            </dd>
+          </div>
+        {% endif %}
+        {% if field.source %}
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Source system</dt>
+            <dd class="govuk-summary-list__value">{{ field.source.system }}</dd>
+          </div>
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Imported</dt>
+            <dd class="govuk-summary-list__value">{{ valueOrHint(field.source.importedAt, "Not recorded") }}</dd>
+          </div>
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Last updated</dt>
+            <dd class="govuk-summary-list__value">{{ field.source.updatedAt }}</dd>
+          </div>
+        {% endif %}
+      </dl>
+      {% if field.source %}
+        <p class="govuk-body" data-testid="not-versioned">Organisations are not versioned, so there is no history.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endmacro %}
+
+{% macro application(app) %}
+  <section class="govuk-!-margin-bottom-8" data-testid="application">
+    <h4 class="govuk-heading-s govuk-!-margin-bottom-2" data-testid="application-heading">
+      Application <a class="govuk-link app-details__reference" href="{{ app.href }}" data-testid="application-link">{{ app.applicationId }}</a>
+    </h4>
+    <p class="govuk-body govuk-!-margin-bottom-2">
+      {{ govukTag({ text: app.outcome.text, classes: app.outcome.classes, attributes: { "data-testid": "outcome" } }) }}
+      {% if app.newest %}{{ govukTag({ text: app.newest, classes: "govuk-tag--purple", attributes: { "data-testid": "newest" } }) }}{% endif %}
+    </p>
+    {% if app.allAsExpected %}
+      <p class="govuk-body" data-testid="all-as-expected">All as expected</p>
+    {% endif %}
+    {% if app.unreadableKind %}
+      <p class="govuk-body" data-testid="unreadable-kind">Could not be read: {{ app.unreadableKind }}</p>
+    {% endif %}
+    <dl class="govuk-summary-list govuk-summary-list--no-border" data-testid="application-details">
+      <div class="govuk-summary-list__row">
+        <dt class="govuk-summary-list__key">Status</dt>
+        <dd class="govuk-summary-list__value">{% if app.status %}{{ govukTag(app.status) }}{% else %}{{ valueOrHint(undefined) }}{% endif %}</dd>
+      </div>
+      <div class="govuk-summary-list__row">
+        <dt class="govuk-summary-list__key">Registration number</dt>
+        <dd class="govuk-summary-list__value">{{ valueOrHint(app.registrationReference) }}</dd>
+      </div>
+      <div class="govuk-summary-list__row">
+        <dt class="govuk-summary-list__key">Accreditation number</dt>
+        <dd class="govuk-summary-list__value">{{ valueOrHint(app.accreditationReference) }}</dd>
+      </div>
+      <div class="govuk-summary-list__row">
+        <dt class="govuk-summary-list__key">Last updated</dt>
+        <dd class="govuk-summary-list__value">{{ valueOrHint(app.updatedAt, "Not recorded") }}</dd>
+      </div>
+    </dl>
+
+    {% if app.differences.length %}
+      <table class="govuk-table" data-testid="differences">
+        <caption class="govuk-table__caption govuk-table__caption--s">Differences</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Field</th>
+            <th scope="col" class="govuk-table__header">Kind</th>
+            <th scope="col" class="govuk-table__header">Explanation</th>
+            <th scope="col" class="govuk-table__header">Accepted by a conflict</th>
+            <th scope="col" class="govuk-table__header">Legacy value</th>
+            <th scope="col" class="govuk-table__header">Model value</th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">
+          {% for row in app.differences %}
+            <tr class="govuk-table__row">
+              <th scope="row" class="govuk-table__header"><code>{{ row.path }}</code></th>
+              <td class="govuk-table__cell">{{ row.kind }}</td>
+              <td class="govuk-table__cell">{{ row.explanation }}</td>
+              <td class="govuk-table__cell">{{ row.accepted }}</td>
+              <td class="govuk-table__cell">{{ row.legacyValue }}</td>
+              <td class="govuk-table__cell">{{ row.modelValue }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+
+    {% if app.modelOnly.length %}
+      <h5 class="govuk-heading-s">Values only the model holds</h5>
+      {% for field in app.modelOnly %}
+        {{ modelOnlyField(field) }}
+      {% endfor %}
+    {% endif %}
+
+    {% if app.conflictsUnreadableKind %}
+      <h5 class="govuk-heading-s">Migration conflicts</h5>
+      <p class="govuk-body" data-testid="conflicts-unreadable">Could not be read: {{ app.conflictsUnreadableKind }}</p>
+    {% elif app.conflicts.length %}
+      <h5 class="govuk-heading-s">Migration conflicts</h5>
+      <ul class="govuk-list" data-testid="conflicts">
+        {% for conflict in app.conflicts %}
+          <li><a class="govuk-link" href="{{ conflict.href }}" data-testid="conflict-link">{{ conflict.kind }}<span class="govuk-visually-hidden"> {{ conflict.id }}</span></a> <span class="app-details__reference" aria-hidden="true">{{ conflict.id }}</span></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+{% endmacro %}
+
+{% block content %}
+  {% if errors.length %}
+    {{ govukErrorSummary({
+      titleText: "There is a problem",
+      errorList: errors
+    }) }}
+  {% endif %}
+
+  {% if unavailable.length %}
+    {{ unavailableBanner(unavailable) }}
+  {% endif %}
+
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+  <p class="govuk-body">Compare Legacy accreditation applications with the domain model. Every application in the registration group the identifier finds is compared: approved first, then most recently updated. The first of each group is the one the migration treats as newest.</p>
+
+  <form method="get" action="/legacy-vs-model" novalidate data-testid="lookup-form">
+    {{ govukRadios({
+      idPrefix: "by",
+      name: "by",
+      fieldset: { legend: { text: "Look up by", classes: "govuk-fieldset__legend--s" } },
+      items: identifierItems,
+      classes: "govuk-radios--small",
+      errorMessage: errorByField.by
+    }) }}
+    {{ govukInput({
+      id: "value",
+      name: "value",
+      label: { text: "Identifier", classes: "govuk-label--s" },
+      value: form.value,
+      classes: "govuk-input--width-30",
+      spellcheck: false,
+      errorMessage: errorByField.value
+    }) }}
+    {{ govukButton({ text: "Compare", attributes: { "data-testid": "compare" } }) }}
+  </form>
+
+  {% if comparison %}
+    <h2 class="govuk-heading-m" data-testid="looked-up">Results for {{ lookedUp }}</h2>
+
+    {% if comparison.notice %}
+      {{ govukWarningText({
+        text: comparison.notice,
+        iconFallbackText: "Warning",
+        attributes: { "data-testid": "legacy-state" }
+      }) }}
+    {% endif %}
+
+    {% if comparison.leftOut > 0 %}
+      {{ govukInsetText({
+        text: comparison.leftOut + (" application was" if comparison.leftOut == 1 else " applications were") + " found but not compared: a lookup compares at most 50 applications and stops at a time limit.",
+        attributes: { "data-testid": "left-out" }
+      }) }}
+    {% endif %}
+
+    {% if not comparison.groups.length %}
+      <p class="govuk-body" data-testid="no-applications">No applications found for {{ lookedUp }}</p>
+    {% endif %}
+
+    {% for group in comparison.groups %}
+      <section class="govuk-!-margin-bottom-9" data-testid="group">
+        <h3 class="govuk-heading-m" data-testid="group-heading">
+          {%- if group.registrationId -%}
+            Registration <span class="app-details__reference">{{ group.registrationId }}</span>
+          {%- else -%}
+            No registration ID: a group of one
+          {%- endif -%}
+        </h3>
+        <p class="govuk-body-s" data-testid="group-organisation">
+          {%- if group.organisationId -%}
+            Organisation ID <span class="app-details__reference">{{ group.organisationId }}</span>
+          {%- else -%}
+            Organisation ID not held: the Legacy application holds none
+          {%- endif -%}
+        </p>
+        {% for app in group.applications %}
+          {{ application(app) }}
+        {% endfor %}
+      </section>
+    {% endfor %}
+  {% endif %}
+{% endblock %}

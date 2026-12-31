@@ -76,6 +76,8 @@ const registrationNumberLookup = (id) => ({
  *   the type's other details, from the current version's document
  * @property {{ key: string, type: string, field: string, id: (document: object) => string | undefined }[]} lookups
  *   details only another record holds: its name, the record type to ask, the field of its search row that holds it, and the id of the record in the document
+ * @property {{ by: string, value: (document: object, id: string) => string | number | undefined }} [legacyVsModel]
+ *   RA-931: the identifier the Legacy vs model page looks the record up by, and its value; a record that holds none gets no link
  */
 
 /** @type {Record<string, RecordPage>} */
@@ -99,7 +101,14 @@ export const RECORD_PAGES = {
         field: 'applicationReference',
         id: (document) => document.applicationId?.$oid
       }
-    ]
+    ],
+    // The approving application's entityId, which is its Legacy application's
+    // _id (AccreditationEntity.ApplicationId); none for an accreditation
+    // approved without an application.
+    legacyVsModel: {
+      by: 'applicationId',
+      value: (document) => document.applicationId?.$oid
+    }
   },
   // Any application type (RA-824), its type shown as the search shows it.
   applications: {
@@ -122,7 +131,9 @@ export const RECORD_PAGES = {
     ],
     lookups: [
       registrationNumberLookup((document) => document.registrationId?.$oid)
-    ]
+    ],
+    // A migrated application's entity id is its Legacy application's _id.
+    legacyVsModel: { by: 'applicationId', value: (_document, id) => id }
   },
   registrations: {
     versioned: true,
@@ -136,7 +147,11 @@ export const RECORD_PAGES = {
       { key: 'Material', value: document.material },
       { key: 'Nation', value: nationName(document.nation) }
     ],
-    lookups: []
+    lookups: [],
+    legacyVsModel: {
+      by: 'registrationNumber',
+      value: (document) => document.registrationNumber
+    }
   },
   'overseas-sites': {
     versioned: true,
@@ -170,7 +185,11 @@ export const RECORD_PAGES = {
         reference: true
       }
     ],
-    lookups: []
+    lookups: [],
+    legacyVsModel: {
+      by: 'organisationNumber',
+      value: (document) => document.organisationNumber
+    }
   },
   // RA-823: one conflict the Operator journey migration recorded. Not
   // versioned: one document per conflict, its own `_id` is the id. It holds

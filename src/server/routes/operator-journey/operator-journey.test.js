@@ -24,6 +24,9 @@ import {
 import {
   CHANGED_BY_USER_ID,
   accreditationVersions,
+  comparedApplication,
+  comparisonHolding,
+  unexplainedValue,
   resultsPage,
   storedAccreditationVersion,
   storedOrganisation,
@@ -53,6 +56,10 @@ const viewAudits = () =>
 
 const text = ($, selector) => $(selector).text().replaceAll(/\s+/g, ' ').trim()
 const errorLogs = (logs) => logs.filter(({ level }) => level === 'error')
+const texts = ($, selector) =>
+  $(selector)
+    .map((_i, el) => $(el).text().replaceAll(/\s+/g, ' ').trim())
+    .get()
 
 // The core details as [label, value] pairs, as a user reads them (without the
 // copy buttons' hidden labels).
@@ -579,7 +586,7 @@ describe('Viewing an Operator journey record', () => {
         $('.govuk-tabs__tab')
           .map((_i, tab) => $(tab).text())
           .get()
-      ).toEqual(['Current version', 'Versions'])
+      ).toEqual(['Current version', 'Versions', 'Legacy vs model'])
       expect(text($, '#document [data-testid="version-caption"]')).toBe(
         'version 4 of 4 (current)'
       )
@@ -755,7 +762,13 @@ describe('Viewing an Operator journey record', () => {
 
       expect(response.statusCode).toBe(200)
       expect(text($, 'h1')).toBe('500112')
-      expect($('.govuk-tabs')).toHaveLength(0)
+      // Its only tabs are its document and, by its organisation number, its
+      // Legacy applications compared with the model (RA-931).
+      expect(texts($, '.govuk-tabs__tab')).toEqual([
+        'Document',
+        'Legacy vs model'
+      ])
+      expect($('#versions')).toHaveLength(0)
       expect(text($, 'body')).not.toContain('Versions')
       expect(text($, '[data-testid="document"]')).toContain(
         '"organisationNumber": 500112'
@@ -1527,6 +1540,494 @@ describe('Viewing an Operator journey record', () => {
         expect(response.statusCode).toBe(302)
         expect(response.headers.location).toBe(newUrl)
         expect(viewAudits()).toEqual([])
+      }
+    )
+  })
+
+  describe('the Legacy vs model tab (RA-931)', () => {
+    const VERSION = '6650f1c2a1b2c3d4e5f60b02'
+    const LEGACY = '6716a3c09e4b2d1f8a5c7e30'
+    const SIBLING = '6716a3c09e4b2d1f8a5c7e31'
+    const CONFLICT = '6750a1b2c3d4e5f60718c001'
+    const panel = '[data-testid="legacy-vs-model-panel"]'
+    const askedBy = (requests) =>
+      requests.map((request) => [...new URL(request.url).searchParams])
+
+    // A versioned record's one version, and its document.
+    function serveVersioned(type, fields) {
+      useFakeOperatorJourney(`${API}/${type}/${ENTITY}/versions`, () =>
+        versionsResponse([versionItem({ id: VERSION, status: 'Approved' })])
+      )
+      useFakeOperatorJourney(`${API}/${type}/${VERSION}`, () =>
+        HttpResponse.json({
+          _id: { $oid: VERSION },
+          entityId: { $oid: ENTITY },
+          version: 4,
+          status: 'Approved',
+          ...fields
+        })
+      )
+    }
+
+    const serveApplicationRecord = () =>
+      serveVersioned('applications', {
+        applicationType: 'Accreditation',
+        applicationReference: 'AP27EA500500ABPL'
+      })
+
+    test("an application's tab compares it by its entity ID, its Legacy application's _id, and sits after Versions", async () => {
+      serveApplicationRecord()
+      const linked = useLinkedRecords({
+        modelComparison: comparisonHolding([
+          comparedApplication({
+            applicationId: LEGACY,
+            outcome: 'withDifferences',
+            modelOnly: [
+              unexplainedValue(),
+              unexplainedValue('registration.country'),
+              {
+                ...unexplainedValue('registration.nation'),
+                reason: 'SeededFromReEx',
+                explained: true
+              }
+            ]
+          }),
+          comparedApplication({
+            applicationId: SIBLING,
+            conflicts: [{ id: CONFLICT, kind: 'DuplicateLiveApplications' }]
+          })
+        ])
+      })
+
+      const { response, $ } = await get(
+        `/operator-journey/applications/${ENTITY}`
+      )
+
+      expect(response.statusCode).toBe(200)
+      expect(askedBy(linked.modelComparison)).toEqual([
+        [['applicationId', ENTITY]]
+      ])
+      expect(texts($, '.govuk-tabs__tab')).toEqual([
+        'Current version',
+        'Versions',
+        'Legacy vs model'
+      ])
+      expect(
+        $(`${panel} tbody tr`)
+          .map((_i, tr) => [
+            $(tr)
+              .find('th, td')
+              .map((_j, cell) => $(cell).text().replaceAll(/\s+/g, ' ').trim())
+              .get()
+          ])
+          .get()
+      ).toEqual([
+        [
+          `${LEGACY} Treated as newest`,
+          'With differences',
+          '2 unexplained',
+          'None'
+        ],
+        [SIBLING, 'Matching', 'None', `Duplicate live applications ${CONFLICT}`]
+      ])
+      // A matching application's conflict is listed, linked to its page.
+      expect(
+        $(`${panel} [data-testid="legacy-vs-model-conflict"]`)
+          .map((_i, a) => $(a).attr('href'))
+          .get()
+      ).toEqual([`/operator-journey/migration-conflicts/${CONFLICT}`])
+      expect(text($, `${panel} caption`)).toContain(
+        'approved first, then most recently updated'
+      )
+      expect(text($, `${panel} caption`)).not.toContain('newest first')
+      expect($(`${panel} tbody th[scope="row"]`)).toHaveLength(2)
+      expect(
+        $(`${panel} [data-testid="legacy-vs-model-application"]`)
+          .map((_i, a) => $(a).attr('href'))
+          .get()
+      ).toEqual([
+        `/accreditation-applications/${LEGACY}`,
+        `/accreditation-applications/${SIBLING}`
+      ])
+      expect(
+        $('[data-testid="legacy-vs-model-unexplained"]').attr('class')
+      ).toContain('govuk-tag--red')
+      expect($('[data-testid="legacy-vs-model-all-as-expected"]')).toHaveLength(
+        0
+      )
+      expect($('[data-testid="legacy-vs-model-full"]').attr('href')).toBe(
+        `/legacy-vs-model?applicationId=${ENTITY}`
+      )
+    })
+
+    test("a registration's tab compares it by its registration number, and says all is as expected when every application matches", async () => {
+      serveVersioned('registrations', {
+        registrationNumber: 'R25ER5001120018PL',
+        material: 'Plastic'
+      })
+      const linked = useLinkedRecords({
+        modelComparison: comparisonHolding([comparedApplication()])
+      })
+
+      const { $ } = await get(`/operator-journey/registrations/${ENTITY}`)
+
+      expect(askedBy(linked.modelComparison)).toEqual([
+        [['registrationNumber', 'R25ER5001120018PL']]
+      ])
+      expect(text($, '[data-testid="legacy-vs-model-all-as-expected"]')).toBe(
+        'All as expected'
+      )
+      expect($('[data-testid="legacy-vs-model-full"]').attr('href')).toBe(
+        '/legacy-vs-model?registrationNumber=R25ER5001120018PL'
+      )
+    })
+
+    test.each([
+      ['no registration number', undefined],
+      ['a blank registration number', ' ']
+    ])(
+      'a registration with %s has no tab, and the comparison is not asked',
+      async (_case, number) => {
+        serveVersioned('registrations', {
+          registrationNumber: number,
+          material: 'Plastic'
+        })
+        const linked = useLinkedRecords()
+
+        const { response, $ } = await get(
+          `/operator-journey/registrations/${ENTITY}`
+        )
+
+        expect(response.statusCode).toBe(200)
+        expect(texts($, '.govuk-tabs__tab')).toEqual([
+          'Current version',
+          'Versions'
+        ])
+        expect($(panel)).toHaveLength(0)
+        expect(linked.modelComparison).toHaveLength(0)
+      }
+    )
+
+    test("an organisation's tab compares it by its organisation number, and says when none were found", async () => {
+      useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
+        HttpResponse.json(storedOrganisation())
+      )
+      const linked = useLinkedRecords()
+
+      const { $ } = await get(`/operator-journey/organisations/${ORGANISATION}`)
+
+      expect(askedBy(linked.modelComparison)).toEqual([
+        [['organisationNumber', '500112']]
+      ])
+      expect(text($, '[data-testid="legacy-vs-model-none"]')).toBe(
+        'No Legacy applications found.'
+      )
+      expect($('[data-testid="legacy-vs-model-all-as-expected"]')).toHaveLength(
+        0
+      )
+    })
+
+    test('an organisation with no organisation number has no tabs, and the comparison is not asked', async () => {
+      useFakeOperatorJourney(`${API}/organisations/${ORGANISATION}`, () =>
+        HttpResponse.json(storedOrganisation({ organisationNumber: undefined }))
+      )
+      const linked = useLinkedRecords()
+
+      const { $ } = await get(`/operator-journey/organisations/${ORGANISATION}`)
+
+      expect($('[data-testid="core-details"]')).toHaveLength(1)
+      expect($('.govuk-tabs')).toHaveLength(0)
+      expect(texts($, 'h2.govuk-heading-m')).toContain('Document')
+      expect(linked.modelComparison).toHaveLength(0)
+    })
+
+    test("an accreditation's tab compares it by its approving application's _id, held as the document's applicationId", async () => {
+      serve()
+      const linked = useLinkedRecords({
+        modelComparison: comparisonHolding([comparedApplication()])
+      })
+
+      const { response, $ } = await get(PAGE)
+
+      expect(response.statusCode).toBe(200)
+      expect(askedBy(linked.modelComparison)).toEqual([
+        [['applicationId', APPLICATION]]
+      ])
+      expect(texts($, '.govuk-tabs__tab')).toEqual([
+        'Current version',
+        'Versions',
+        'Legacy vs model'
+      ])
+      expect($('[data-testid="legacy-vs-model-full"]').attr('href')).toBe(
+        `/legacy-vs-model?applicationId=${APPLICATION}`
+      )
+    })
+
+    test('an accreditation approved without an application has no tab, and the comparison is not asked', async () => {
+      serve({
+        document: (item) =>
+          HttpResponse.json({ ...documentOf(item), applicationId: undefined })
+      })
+      const linked = useLinkedRecords()
+
+      const { response, $ } = await get(PAGE)
+
+      expect(response.statusCode).toBe(200)
+      expect(texts($, '.govuk-tabs__tab')).toEqual([
+        'Current version',
+        'Versions'
+      ])
+      expect(linked.modelComparison).toHaveLength(0)
+    })
+
+    test.each([
+      ['notMigrated', {}],
+      ['unreadable', { unreadableKind: 'LegacyInvalid' }]
+    ])(
+      'an application whose outcome is %s was not compared, so the tab says so rather than that nothing is unexplained',
+      async (outcome, extra) => {
+        serveApplicationRecord()
+        useLinkedRecords({
+          modelComparison: comparisonHolding([
+            comparedApplication({ applicationId: LEGACY, outcome, ...extra })
+          ])
+        })
+
+        const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+        expect(text($, `${panel} tbody tr td:nth-child(3)`)).toBe(
+          'Not compared'
+        )
+        expect($('[data-testid="legacy-vs-model-unexplained"]')).toHaveLength(0)
+      }
+    )
+
+    test('a matching list with applications left out is not all as expected, and says how many were not compared', async () => {
+      serveVersioned('registrations', {
+        registrationNumber: 'R25ER5001120018PL',
+        material: 'Plastic'
+      })
+      useLinkedRecords({
+        modelComparison: comparisonHolding([comparedApplication()], {
+          applicationsLeftOut: 3
+        })
+      })
+
+      const { $ } = await get(`/operator-journey/registrations/${ENTITY}`)
+
+      expect($('[data-testid="legacy-vs-model-all-as-expected"]')).toHaveLength(
+        0
+      )
+      expect(text($, '[data-testid="legacy-vs-model-left-out"]')).toBe(
+        '3 applications were found but not compared: a lookup compares at most 50 applications and stops at a time limit.'
+      )
+      expect(text($, `${panel} tbody tr td:nth-child(2)`)).toBe('Matching')
+    })
+
+    test('conflicts that could not be read say so in the tab, and the list is not all as expected', async () => {
+      serveApplicationRecord()
+      useLinkedRecords({
+        modelComparison: comparisonHolding([
+          comparedApplication({
+            applicationId: LEGACY,
+            conflictsUnreadableKind: 'MongoBsonInvalid'
+          })
+        ])
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect(
+        text($, '[data-testid="legacy-vs-model-conflicts-unreadable"]')
+      ).toBe('Could not be read')
+      expect($('[data-testid="legacy-vs-model-conflicts"]')).toHaveLength(0)
+      expect($('[data-testid="legacy-vs-model-all-as-expected"]')).toHaveLength(
+        0
+      )
+    })
+
+    test('the unexplained count is the model-only values not explained, whatever their reason', async () => {
+      serveApplicationRecord()
+      useLinkedRecords({
+        modelComparison: comparisonHolding([
+          comparedApplication({
+            applicationId: LEGACY,
+            outcome: 'withDifferences',
+            modelOnly: [
+              // No source, but explained (a later change accounts for it).
+              { ...unexplainedValue('registration.a'), explained: true },
+              // Another reason, unexplained.
+              {
+                ...unexplainedValue('registration.b'),
+                reason: 'DerivedFromFlag'
+              }
+            ]
+          })
+        ])
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect(text($, '[data-testid="legacy-vs-model-unexplained"]')).toBe(
+        '1 unexplained'
+      )
+    })
+
+    test('only the first application of each registration group is tagged as treated as newest', async () => {
+      serveApplicationRecord()
+      const group = (registrationId, ids) => ({
+        organisationId: '8f3b2c1a-6d4e-4f5a-9b7c-2e1d0a9f8c76',
+        registrationId,
+        applications: ids.map((applicationId) =>
+          comparedApplication({ applicationId })
+        )
+      })
+      useLinkedRecords({
+        modelComparison: (request) => {
+          const [[lookupBy, lookupValue]] = new URL(request.url).searchParams
+          return HttpResponse.json({
+            lookupBy,
+            lookupValue,
+            legacyState: 'current',
+            applicationsLeftOut: 0,
+            groups: [
+              group(REGISTRATION, [LEGACY, SIBLING]),
+              group(null, ['x1'])
+            ]
+          })
+        }
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect(
+        $(`${panel} tbody tr`)
+          .map(
+            (_i, tr) =>
+              $(tr).find('[data-testid="legacy-vs-model-newest"]').length
+          )
+          .get()
+      ).toEqual([1, 0, 1])
+      expect(texts($, '[data-testid="legacy-vs-model-newest"]')).toEqual([
+        'Treated as newest',
+        'Treated as newest'
+      ])
+    })
+
+    test.each([
+      ['frozen', 'Legacy writes are switched off in this environment'],
+      ['notDualWritten', 'Dual write is switched off in this environment']
+    ])(
+      'when Legacy is %s, the tab warns that differences may be expected edits',
+      async (legacyState, start) => {
+        serveApplicationRecord()
+        useLinkedRecords({
+          modelComparison: comparisonHolding([comparedApplication()], {
+            legacyState
+          })
+        })
+
+        const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+        const warning = text($, '[data-testid="legacy-vs-model-legacy-state"]')
+        expect(warning).toContain(start)
+        expect(warning).toContain('not migration problems')
+      }
+    )
+
+    test('when Legacy is current, the tab says nothing about its state', async () => {
+      serveApplicationRecord()
+      useLinkedRecords({
+        modelComparison: comparisonHolding([comparedApplication()])
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect($('[data-testid="legacy-vs-model-legacy-state"]')).toHaveLength(0)
+    })
+
+    describe('when the comparison is slow', () => {
+      const tabTimeout = config.get('backendApi.comparisonTabTimeoutMs')
+
+      beforeEach(() => {
+        config.set('backendApi.comparisonTabTimeoutMs', 20)
+      })
+
+      afterEach(() => {
+        config.set('backendApi.comparisonTabTimeoutMs', tabTimeout)
+      })
+
+      test("is given less time than the backend's usual wait by default", () => {
+        expect(tabTimeout).toBe(3000)
+        expect(tabTimeout).toBeLessThan(config.get('backendApi.timeoutMs'))
+      })
+
+      test('the tab says it is unavailable, the rest of the page still shows with a 200, and the timeout is logged', async () => {
+        serveApplicationRecord()
+        useLinkedRecords({
+          modelComparison: async () => {
+            await delay(300)
+            return HttpResponse.json({})
+          }
+        })
+
+        const { response, $ } = await get(
+          `/operator-journey/applications/${ENTITY}`
+        )
+
+        expect(response.statusCode).toBe(200)
+        expect(text($, '[data-testid="legacy-vs-model-unavailable"]')).toBe(
+          'The comparison with the domain model is unavailable right now. Try again later.'
+        )
+        expect($('[data-testid="unavailable"]')).toHaveLength(0)
+        expect($('[data-testid="core-details"]')).toHaveLength(1)
+        expect(errorLogs(logs).map(({ message }) => message)).toEqual([
+          `${UPSTREAM} GET ${API}/model-comparisons timed out after 20ms`
+        ])
+      })
+    })
+
+    test.each([
+      [
+        'fails',
+        () => HttpResponse.json({ code: 'boom' }, { status: 500 }),
+        'The comparison with the domain model is unavailable right now. Try again later.',
+        1
+      ],
+      [
+        'is not switched on',
+        () => HttpResponse.json({ code: 'domain_model_off' }, { status: 404 }),
+        'The domain model is not switched on in this environment, so there is nothing to compare with.',
+        0
+      ]
+    ])(
+      'when the comparison %s, only the tab says so: the rest of the page still shows',
+      async (_case, respond, message, errorCount) => {
+        serveApplicationRecord()
+        useLinkedRecords({ modelComparison: respond })
+
+        const { response, $ } = await get(
+          `/operator-journey/applications/${ENTITY}`
+        )
+
+        expect(response.statusCode).toBe(200)
+        expect(text($, '[data-testid="legacy-vs-model-unavailable"]')).toBe(
+          message
+        )
+        expect($('[data-testid="unavailable"]')).toHaveLength(0)
+        expect($('[data-testid="core-details"]')).toHaveLength(1)
+        expect(text($, '[data-testid="document"]')).toContain(
+          'AP27EA500500ABPL'
+        )
+        expect($(`${panel} table`)).toHaveLength(0)
+        expect($('[data-testid="legacy-vs-model-full"]').attr('href')).toBe(
+          `/legacy-vs-model?applicationId=${ENTITY}`
+        )
+        expect(
+          errorLogs(logs).filter(({ message: logged }) =>
+            logged.includes('model-comparisons')
+          )
+        ).toHaveLength(errorCount)
       }
     )
   })

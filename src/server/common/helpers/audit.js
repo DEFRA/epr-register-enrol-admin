@@ -23,7 +23,7 @@ export function auditAccess(action, user, context = {}) {
  * Record a search in CDP Audit: who searched, what for, and in which records.
  * The results are not recorded.
  *
- * @param {'search-legacy-accreditation-applications' | 'search-case-management-work-items' | `search-operator-journey-${string}`} action which records were searched (an Operator journey search names its record type)
+ * @param {'search-legacy-accreditation-applications' | 'search-case-management-work-items' | `search-operator-journey-${string}` | 'search-legacy-vs-model'} action which records were searched (an Operator journey search names its record type; RA-931's Legacy vs model lookup, the identifier it looked up by)
  * @param {{ id: string, email: string }} user who searched
  * @param {object} criteria the search term, fields, filters and page
  */

@@ -51,6 +51,7 @@ async function problemFields(response) {
  * @param {import('joi').Schema} options.schema what the body must be
  * @param {URLSearchParams} [options.params] the query
  * @param {string} [options.logPath] the path as logged, when the real one holds an ID
+ * @param {number} [options.timeoutMs] how long to wait for this call, when not as long as the upstream's
  * @param {(problem: { error?: { code?: string } }) => boolean} [options.isNotFound]
  *   whether a 404, by its problem fields, means "no such record"
  * @returns {Promise<{ ok: true, body: any } | { ok: false, notFound?: true }>}
@@ -59,8 +60,9 @@ export async function signedGet(
   { name, url: baseUrl, timeoutMs, sharedSecret, trustHeaders },
   path,
   logger,
-  { schema, params, logPath = path, isNotFound }
+  { schema, params, logPath = path, isNotFound, timeoutMs: ownTimeoutMs }
 ) {
+  const waitMs = ownTimeoutMs ?? timeoutMs
   const query = params ? `?${params}` : ''
   const url = `${baseUrl.replace(/\/$/, '')}${path}${query}`
   const headers = withTraceId(config.get('tracing.header'), {
@@ -78,11 +80,11 @@ export async function signedGet(
   try {
     response = await fetch(url, {
       headers,
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: AbortSignal.timeout(waitMs)
     })
   } catch (error) {
     return error.name === 'TimeoutError'
-      ? fail({ error: { code: error.name } }, `timed out after ${timeoutMs}ms`)
+      ? fail({ error: { code: error.name } }, `timed out after ${waitMs}ms`)
       : // Not error.message: for some failures it holds the full URL, and so
         // the search term or application reference. The code (e.g.
         // ECONNREFUSED) says enough.

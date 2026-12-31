@@ -2,6 +2,7 @@ import Joi from 'joi'
 
 import { config } from '#/config/config.js'
 import { STATUSES } from '#/server/common/helpers/legacy-application.js'
+import { LOOKUP_NAMES } from '#/server/common/helpers/legacy-vs-model.js'
 import { signedGet as upstreamGet } from './signed-get.js'
 
 // epr-register-enrol-backend, called as this service: the client ID only, with
@@ -473,4 +474,155 @@ export async function getOperatorJourneyVersionDocument(
     return { ok: false }
   }
   return result
+}
+
+// RA-931: the model comparison's shapes (docs/openapi/admin-api.yaml in
+// epr-register-enrol-backend, `ModelComparison*`). The values the page names
+// in words (outcome, difference kind, level, a sibling's value) must be ones
+// it knows; a reason or a conflict kind it doesn't know is shown as sent.
+const textOrNull = Joi.string().allow(null, '').required()
+const instantOrNull = Joi.string().isoDate().allow(null).required()
+
+const versionChangeSchema = Joi.object({
+  version: Joi.number().integer().min(1).required(),
+  validFrom: Joi.string().isoDate().required(),
+  reason: Joi.string().required(),
+  change: Joi.string().required()
+}).unknown(true)
+
+const modelOnlySchema = Joi.object({
+  path: Joi.string().required(),
+  reason: Joi.string().required(),
+  explained: Joi.boolean().required(),
+  // `application`: projected from the application or its accreditation, so it
+  // has no registration history and no organisation source.
+  level: Joi.string()
+    .valid('registration', 'organisation', 'application')
+    .required(),
+  personal: Joi.boolean().required(),
+  modelValue: textOrNull,
+  siblings: Joi.array()
+    .items(
+      Joi.object({
+        applicationId: Joi.string().required(),
+        value: Joi.string().valid('same', 'differs', 'blank').required()
+      }).unknown(true)
+    )
+    .required(),
+  registrationHistory: Joi.object({
+    registrationId: Joi.string().required(),
+    firstSet: versionChangeSchema.allow(null).required(),
+    laterChanges: Joi.array().items(versionChangeSchema).required()
+  })
+    .unknown(true)
+    .allow(null),
+  organisationSource: Joi.object({
+    system: Joi.string().required(),
+    importedAt: instantOrNull,
+    updatedAt: Joi.string().isoDate().required()
+  })
+    .unknown(true)
+    .allow(null)
+}).unknown(true)
+
+const comparedApplicationSchema = Joi.object({
+  applicationId: Joi.string().required(),
+  applicationStatus: textOrNull,
+  updatedAt: instantOrNull,
+  registrationReference: textOrNull,
+  accreditationReference: textOrNull,
+  outcome: Joi.string()
+    .valid(
+      'matching',
+      'acceptedConflicts',
+      'withDifferences',
+      'notMigrated',
+      'unreadable'
+    )
+    .required(),
+  unreadableKind: textOrNull,
+  differences: Joi.array()
+    .items(
+      Joi.object({
+        path: Joi.string().required(),
+        kind: Joi.string()
+          .valid('modelOnly', 'legacyOnly', 'differs')
+          .required(),
+        acceptedByConflict: Joi.boolean().required(),
+        legacyValue: textOrNull,
+        modelValue: textOrNull
+      }).unknown(true)
+    )
+    .required(),
+  modelOnly: Joi.array().items(modelOnlySchema).required(),
+  conflicts: Joi.array()
+    .items(
+      Joi.object({
+        id: Joi.string().required(),
+        kind: Joi.string().required()
+      }).unknown(true)
+    )
+    .required(),
+  // Set when the conflicts naming the application could not be read: then
+  // `conflicts` is empty because they are unknown, not because there are
+  // none. Optional so a backend without it still renders.
+  conflictsUnreadableKind: Joi.string().allow(null, '')
+}).unknown(true)
+
+const modelComparisonSchema = Joi.object({
+  lookupBy: Joi.string()
+    .valid(...LOOKUP_NAMES)
+    .required(),
+  lookupValue: Joi.string().required(),
+  // `current`: Legacy still changes with the model. `frozen`: LegacyWrites is
+  // off, Legacy no longer changes. `notDualWritten`: DualWrite is off, so the
+  // two are expected to drift.
+  legacyState: Joi.string()
+    .valid('current', 'frozen', 'notDualWritten')
+    .required(),
+  applicationsLeftOut: Joi.number().integer().min(0).required(),
+  groups: Joi.array()
+    .items(
+      Joi.object({
+        // Null when the Legacy document holds none.
+        organisationId: Joi.string().allow(null).required(),
+        registrationId: Joi.string().allow(null).required(),
+        applications: Joi.array().items(comparedApplicationSchema).required()
+      }).unknown(true)
+    )
+    .required()
+})
+  .unknown(true)
+  .required()
+
+export const MODEL_COMPARISONS_PATH =
+  '/admin/operator-journey/model-comparisons'
+
+/**
+ * RA-931: the Legacy accreditation applications an identifier finds, in
+ * their registration groups, each compared with the domain model
+ * (`GET /admin/operator-journey/model-comparisons`, docs/openapi/admin-api.yaml
+ * in epr-register-enrol-backend). The backend withholds the value of a
+ * personal field; the rest are ids, paths, reasons and versions. An
+ * environment without the domain model switched on (`404 domain_model_off`)
+ * has nothing to compare with: `notFound`, not a failure.
+ *
+ * @param {{ by: string, value: string }} lookup one of applicationId,
+ *   registrationNumber, accreditationNumber or organisationNumber, and its value
+ * @param {import('pino').Logger} logger the request's logger, for failures
+ * @param {{ timeoutMs?: number }} [options] how long to wait, when not as long as the backend's usual
+ * @returns {Promise<{ ok: true, comparison: object } | { ok: false, notFound?: true }>}
+ */
+export async function getModelComparison(
+  { by, value },
+  logger,
+  { timeoutMs } = {}
+) {
+  const result = await signedGet(MODEL_COMPARISONS_PATH, logger, {
+    params: new URLSearchParams([[by, value]]),
+    timeoutMs,
+    schema: modelComparisonSchema,
+    isNotFound: (problem) => problem.error?.code === 'domain_model_off'
+  })
+  return result.ok ? { ok: true, comparison: result.body } : result
 }

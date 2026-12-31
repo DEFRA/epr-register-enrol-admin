@@ -383,24 +383,112 @@ export const legacyHolding =
       : HttpResponse.json({ code: 'application_not_found' }, { status: 404 })
   }
 
+// RA-931: GET /admin/operator-journey/model-comparisons.
+export const MODEL_COMPARISONS = '/admin/operator-journey/model-comparisons'
+
 /**
- * Serve the lookups a record page makes for its Linked records (RA-755)
- * with nothing found, unless a test serves them itself: every Operator
- * journey search finds no records, and the backend has no Legacy
- * application with the reference asked for. Handlers a test adds later
- * take precedence. Each request is recorded under its name.
+ * The comparison's answer for the one identifier asked by, finding no
+ * applications: what a record page's Legacy vs model tab gets unless a test
+ * serves it otherwise.
+ *
+ * @param {Request} request
+ */
+export function emptyModelComparison(request) {
+  const [[lookupBy, lookupValue]] = new URL(request.url).searchParams
+  return HttpResponse.json({
+    lookupBy,
+    lookupValue,
+    legacyState: 'current',
+    applicationsLeftOut: 0,
+    groups: []
+  })
+}
+
+/**
+ * One application as the comparison sends it (RA-931 contract), matching the
+ * model, with no differences.
+ */
+export const comparedApplication = (overrides = {}) => ({
+  applicationId: '6716a3c09e4b2d1f8a5c7e30',
+  applicationStatus: 'Approved',
+  updatedAt: '2026-12-03T15:12:00Z',
+  registrationReference: 'R25ER5003180009GL',
+  accreditationReference: 'A27ER5003180009GL',
+  outcome: 'matching',
+  unreadableKind: null,
+  differences: [],
+  modelOnly: [],
+  conflicts: [],
+  conflictsUnreadableKind: null,
+  ...overrides
+})
+
+/** A model-only value nothing accounts for (reason NoSource). */
+export const unexplainedValue = (path = 'registration.siteName') => ({
+  path,
+  reason: 'NoSource',
+  explained: false,
+  level: 'registration',
+  personal: false,
+  modelValue: null,
+  siblings: [],
+  registrationHistory: null,
+  organisationSource: null
+})
+
+/**
+ * A fake comparison answering with these applications, in one registration
+ * group, for the identifier asked by.
+ *
+ * @param {object[]} applications as comparedApplication returns them
+ * @param {{ applicationsLeftOut?: number, legacyState?: string }} [options]
+ */
+export const comparisonHolding =
+  (applications, { applicationsLeftOut = 0, legacyState = 'current' } = {}) =>
+  (request) => {
+    const [[lookupBy, lookupValue]] = new URL(request.url).searchParams
+    return HttpResponse.json({
+      lookupBy,
+      lookupValue,
+      legacyState,
+      applicationsLeftOut,
+      groups: [
+        {
+          organisationId: '8f3b2c1a-6d4e-4f5a-9b7c-2e1d0a9f8c76',
+          registrationId: '6650f1c2a1b2c3d4e5f60802',
+          applications
+        }
+      ]
+    })
+  }
+
+/**
+ * Serve the lookups a record page makes for its Linked records (RA-755),
+ * and its Legacy vs model tab (RA-931), with nothing found, unless a test
+ * serves them itself: every Operator journey search finds no records, the
+ * backend has no Legacy application with the reference asked for, and the
+ * comparison finds no applications. Handlers a test adds later take
+ * precedence. Each request is recorded under its name.
  *
  * @param {object} [respond]
  * @param {(request: Request) => Response} [respond.operatorJourney]
  * @param {(request: Request) => Response} [respond.legacy]
+ * @param {(request: Request) => Response} [respond.modelComparison]
  */
 export function useLinkedRecords({
   operatorJourney = () => resultsPage([]),
   legacy = () =>
-    HttpResponse.json({ code: 'application_not_found' }, { status: 404 })
+    HttpResponse.json({ code: 'application_not_found' }, { status: 404 }),
+  modelComparison = emptyModelComparison
 } = {}) {
-  const requests = { operatorJourney: [], legacy: [] }
+  const requests = { operatorJourney: [], legacy: [], modelComparison: [] }
   mswServer.use(
+    // RA-931: a record page's Legacy vs model tab. Before the searches, which
+    // its path would match too.
+    http.get(`${BACKEND_URL}${MODEL_COMPARISONS}`, ({ request }) => {
+      requests.modelComparison.push(request)
+      return modelComparison(request)
+    }),
     http.get(`${BACKEND_URL}/admin/operator-journey/:type`, ({ request }) => {
       requests.operatorJourney.push(request)
       return operatorJourney(request)

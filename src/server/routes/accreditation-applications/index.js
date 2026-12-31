@@ -12,6 +12,7 @@ import {
   panelUnavailable
 } from '#/server/common/helpers/linked-records.js'
 import { LEGACY_APPLICATION_LINKS } from '#/server/common/helpers/linked-record-pages.js'
+import { legacyVsModelTab } from '#/server/common/helpers/legacy-vs-model-tab.js'
 import { coreDetails, recordTitle, referenceParam } from './record.js'
 
 const VIEW_AUDIT = 'view-legacy-accreditation-application'
@@ -82,9 +83,11 @@ export const accreditationApplications = {
           // (RA-755: the Legacy Record page has the panel too).
           const resolve = linkResolver({ user, logger: request.logger })
           const record = { document, id: document._id.$oid }
-          const [linked, documentLinked] = await Promise.all([
+          const [linked, documentLinked, legacyVsModel] = await Promise.all([
             linkedRecordsPanel(LEGACY_APPLICATION_LINKS, record, resolve),
-            documentLinks(LEGACY_APPLICATION_LINKS, record, resolve)
+            documentLinks(LEGACY_APPLICATION_LINKS, record, resolve),
+            // RA-931: this application compared with the domain model.
+            legacyVsModelTab('applicationId', record.id, request.logger)
           ])
           return h
             .view('accreditation-applications/record', {
@@ -96,7 +99,8 @@ export const accreditationApplications = {
               linkedUnavailable:
                 (panelUnavailable(linked) || documentLinked.unavailable) &&
                 `${LINKED_RECORDS_UNAVAILABLE} Try again later.`,
-              lines: documentLines(document, documentLinked.linkFor)
+              lines: documentLines(document, documentLinked.linkFor),
+              legacyVsModel
             })
             .header('cache-control', 'no-store')
         }

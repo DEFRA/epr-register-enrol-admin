@@ -1,0 +1,80 @@
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+
+{#
+  RA-931: the Legacy vs model tab's panel on a record page, a short summary
+  of the record's Legacy applications compared with the domain model. A
+  comparison that can't be had is said here alone.
+
+  @param {object} tab as legacyVsModelTab (legacy-vs-model-tab.js) returns it
+#}
+{% macro legacyVsModelPanel(tab) %}
+  <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="legacy-vs-model" data-testid="legacy-vs-model-panel">
+    <h2 class="govuk-heading-m">Legacy vs model</h2>
+    {% if tab.message %}
+      {{ govukInsetText({ text: tab.message, attributes: { "data-testid": "legacy-vs-model-unavailable" } }) }}
+    {% else %}
+      {% if tab.notice %}
+        {{ govukWarningText({ text: tab.notice, iconFallbackText: "Warning", attributes: { "data-testid": "legacy-vs-model-legacy-state" } }) }}
+      {% endif %}
+      {% if tab.allAsExpected %}
+        <p class="govuk-body" data-testid="legacy-vs-model-all-as-expected">All as expected</p>
+      {% endif %}
+      {% if tab.applications.length %}
+        <table class="govuk-table" data-testid="legacy-vs-model-summary">
+          <caption class="govuk-table__caption govuk-table__caption--s">Legacy applications compared with the model, approved first, then most recently updated, in each registration group</caption>
+          <thead class="govuk-table__head">
+            <tr class="govuk-table__row">
+              <th scope="col" class="govuk-table__header">Application</th>
+              <th scope="col" class="govuk-table__header">Outcome</th>
+              <th scope="col" class="govuk-table__header">Unexplained model values</th>
+              <th scope="col" class="govuk-table__header">Migration conflicts</th>
+            </tr>
+          </thead>
+          <tbody class="govuk-table__body">
+            {% for app in tab.applications %}
+              <tr class="govuk-table__row">
+                <th scope="row" class="govuk-table__header"><a class="govuk-link app-details__reference" href="{{ app.href }}" data-testid="legacy-vs-model-application">{{ app.applicationId }}</a>
+                  {% if app.newest %}<br>{{ govukTag({ text: app.newest, classes: "govuk-tag--purple", attributes: { "data-testid": "legacy-vs-model-newest" } }) }}{% endif %}
+                </th>
+                <td class="govuk-table__cell">{{ govukTag({ text: app.outcome.text, classes: app.outcome.classes }) }}</td>
+                <td class="govuk-table__cell">
+                  {%- if app.notCompared -%}
+                    Not compared
+                  {%- elif app.unexplained > 0 -%}
+                    {{ govukTag({ text: app.unexplained + " unexplained", classes: "govuk-tag--red", attributes: { "data-testid": "legacy-vs-model-unexplained" } }) }}
+                  {%- else -%}
+                    None
+                  {%- endif -%}
+                </td>
+                <td class="govuk-table__cell">
+                  {%- if app.conflictsUnknown -%}
+                    <span data-testid="legacy-vs-model-conflicts-unreadable">Could not be read</span>
+                  {%- elif app.conflicts.length -%}
+                    <ul class="govuk-list" data-testid="legacy-vs-model-conflicts">
+                      {% for conflict in app.conflicts %}
+                        <li><a class="govuk-link" href="{{ conflict.href }}" data-testid="legacy-vs-model-conflict">{{ conflict.kind }}<span class="govuk-visually-hidden"> {{ conflict.id }}</span></a></li>
+                      {% endfor %}
+                    </ul>
+                  {%- else -%}
+                    None
+                  {%- endif -%}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="govuk-body" data-testid="legacy-vs-model-none">No Legacy applications found.</p>
+      {% endif %}
+      {% if tab.leftOut > 0 %}
+        {{ govukInsetText({
+          text: tab.leftOut + (" application was" if tab.leftOut == 1 else " applications were") + " found but not compared: a lookup compares at most 50 applications and stops at a time limit.",
+          attributes: { "data-testid": "legacy-vs-model-left-out" }
+        }) }}
+      {% endif %}
+    {% endif %}
+    <p class="govuk-body"><a class="govuk-link" href="{{ tab.fullHref }}" data-testid="legacy-vs-model-full">See the full comparison</a></p>
+  </div>
+{% endmacro %}

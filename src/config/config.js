@@ -188,6 +188,12 @@ export const config = convict({
       default: 12000,
       env: 'BACKEND_API_TIMEOUT_MS'
     },
+    comparisonTabTimeoutMs: {
+      doc: 'How long a record page waits for its comparison for its Legacy vs model tab (epr-register-enrol-backend GET /admin/operator-journey/model-comparisons) before the tab says it is unavailable, in milliseconds. Shorter than backendApi.timeoutMs on purpose: the record page, which reads for itself, must not be held up by a tab. The Legacy vs model page itself waits for backendApi.timeoutMs.',
+      format: 'nat',
+      default: 3000,
+      env: 'BACKEND_API_COMPARISON_TAB_TIMEOUT_MS'
+    },
     clientId: {
       doc: 'Who this service is to epr-register-enrol-backend: the x-cdp-client-id it sends, and the ClientId of the admin entry in the backend’s ServiceClients config.',
       format: String,

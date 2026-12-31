@@ -6,7 +6,7 @@
 
 Internal Admin UI for the EPR Registration and Accreditation delivery team, built on the Core Delivery Platform (CDP).
 
-How we build this service (architecture, auth, testing, errors, monitoring, auditing and security) is in [AGENTS.md](AGENTS.md), written for people and AI agents alike. What runs in each environment is in [docs/environments.md](docs/environments.md).
+How we build this service (architecture, auth, testing, errors, monitoring, auditing and security) is in [AGENTS.md](AGENTS.md), written for people and AI agents alike. An architecture diagram is in [docs/architecture.md](docs/architecture.md). What runs in each environment is in [docs/environments.md](docs/environments.md).
 
 ## Requirements
 

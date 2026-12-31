@@ -40,6 +40,8 @@ picking one silently.
 
 ## Architecture
 
+The diagram is in [docs/architecture.md](docs/architecture.md).
+
 - Server-side rendered hapi frontend: Nunjucks views, GOV.UK Frontend, sessions
   in Redis. No client-side app.
 - It reads from two Reg-Accred backends. More may follow.

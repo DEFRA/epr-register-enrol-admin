@@ -115,6 +115,7 @@ const organisationField = (overrides = {}) => ({
 const comparison = (overrides = {}) => ({
   lookupBy: 'applicationId',
   lookupValue: APPLICATION,
+  legacyState: 'current',
   applicationsLeftOut: 0,
   groups: [
     {
@@ -215,7 +216,7 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
     useFakeOperatorJourney(API, respond)
 
   describe('the form', () => {
-    test('with nothing asked, offers the four identifiers and a box for the value, asks the backend nothing and audits nothing', async () => {
+    test('with nothing asked, offers the five identifiers and a box for the value, asks the backend nothing and audits nothing', async () => {
       const requests = serve()
 
       const { response, $ } = await get(PAGE)
@@ -229,7 +230,8 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         'Application ID',
         'Registration number',
         'Accreditation number',
-        'Organisation number'
+        'Organisation number',
+        'Organisation ID (ReEx)'
       ])
       expect($('[data-testid="lookup-form"] .govuk-radios')).toHaveLength(1)
       expect(
@@ -281,7 +283,15 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         'A27ER5003180009GL',
         'accreditation number'
       ],
-      ['organisationNumber', '500318', '500318', 'organisation number']
+      ['organisationNumber', '500318', '500318', 'organisation number'],
+      // The largest whole number the backend holds.
+      ['organisationNumber', '2147483647', '2147483647', 'organisation number'],
+      [
+        'organisationId',
+        'a7d1c2e3-0000-4000-8000-000000000718',
+        'a7d1c2e3-0000-4000-8000-000000000718',
+        'organisation ID (ReEx)'
+      ]
     ])(
       'a link by %s asks the backend by that identifier alone, and audits the lookup as a search',
       async (by, sent, asked, words) => {
@@ -354,8 +364,41 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
       [
         'an organisation number with letters',
         '?by=organisationNumber&value=50031A',
-        [['Enter an organisation number, in digits only', '#value']],
+        [
+          [
+            'Enter an organisation number: digits only, no larger than 2147483647',
+            '#value'
+          ]
+        ],
         { by: 'organisationNumber', value: '50031A' }
+      ],
+      [
+        'an organisation number above the largest the backend holds',
+        '?by=organisationNumber&value=2147483648',
+        [
+          [
+            'Enter an organisation number: digits only, no larger than 2147483647',
+            '#value'
+          ]
+        ],
+        { by: 'organisationNumber', value: '2147483648' }
+      ],
+      [
+        'an organisation number of more digits than a number can have',
+        '?organisationNumber=99999999999999999999',
+        [
+          [
+            'Enter an organisation number: digits only, no larger than 2147483647',
+            '#value'
+          ]
+        ],
+        { by: 'organisationNumber', value: '99999999999999999999' }
+      ],
+      [
+        'an organisation ID of more than 100 characters',
+        `?by=organisationId&value=${'a'.repeat(101)}`,
+        [['Enter an organisation ID', '#value']],
+        { by: 'organisationId', value: 'a'.repeat(101) }
       ],
       [
         'two values in the one box',
@@ -416,7 +459,7 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
   })
 
   describe('the comparison', () => {
-    test('shows each registration group, headed by its registration and organisation, with its applications newest first', async () => {
+    test('shows each registration group, headed by its registration and organisation, with its applications as the backend orders them: the first, treated as newest, tagged', async () => {
       serve(() =>
         HttpResponse.json(
           comparison({
@@ -467,6 +510,21 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         SIBLING,
         OLDER
       ])
+      // The first of each group, and no other, is the one the migration
+      // treats as newest.
+      expect(
+        $('[data-testid="application"]')
+          .map((_i, app) => $(app).find('[data-testid="newest"]').length)
+          .get()
+      ).toEqual([1, 0, 1])
+      expect(texts($, '[data-testid="newest"]')).toEqual([
+        'Treated as newest',
+        'Treated as newest'
+      ])
+      expect(
+        text($, 'main > .govuk-grid-row p.govuk-body, main p.govuk-body')
+      ).toContain('approved first, then most recently updated')
+      expect(text($, 'body')).not.toContain('newest first')
       expect(hrefs($, '[data-testid="application-link"]')).toEqual([
         `/accreditation-applications/${APPLICATION}`,
         `/accreditation-applications/${SIBLING}`,
@@ -612,13 +670,15 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
                   modelValue: 'Plastic'
                 },
                 {
-                  path: 'submittedBy.fullName',
+                  path: 'submitterContactDetails.fullName',
                   kind: 'differs',
                   acceptedByConflict: false,
                   legacyValue: null,
                   modelValue: null
                 },
                 {
+                  // The backend sends no value for a path inside a list; if
+                  // one did, it would still be masked as its field is.
                   path: 'overseasSites.sites[].siteAddress',
                   kind: 'differs',
                   acceptedByConflict: false,
@@ -626,7 +686,14 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
                   modelValue: '2 Dock Road, Antwerp'
                 },
                 {
-                  path: 'submittedBy.email',
+                  path: 'overseasSites.sites[].siteName',
+                  kind: 'differs',
+                  acceptedByConflict: false,
+                  legacyValue: null,
+                  modelValue: null
+                },
+                {
+                  path: 'submitterContactDetails.email',
                   kind: 'differs',
                   acceptedByConflict: false,
                   legacyValue: 'mary@example.com',
@@ -643,11 +710,12 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
                   path: 'permitNumbers',
                   kind: 'legacyOnly',
                   acceptedByConflict: false,
-                  legacyValue: 'EPR/AB1234CD',
+                  // A list is sent as its JSON.
+                  legacyValue: '["EPR/AB1234"]',
                   modelValue: null
                 },
                 {
-                  path: 'submittedBy.jobTitle',
+                  path: 'submitterContactDetails.phone',
                   kind: 'legacyOnly',
                   acceptedByConflict: true,
                   legacyValue: null,
@@ -679,7 +747,7 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
           'Plastic'
         ],
         [
-          'submittedBy.fullName',
+          'submitterContactDetails.fullName',
           'Differs',
           'Not explained by this tool',
           'No',
@@ -695,7 +763,15 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
           '2 D*** R***, A******'
         ],
         [
-          'submittedBy.email',
+          'overseasSites.sites[].siteName',
+          'Differs',
+          'Not explained by this tool',
+          'No',
+          'Inside a list: not shown',
+          'Inside a list: not shown'
+        ],
+        [
+          'submitterContactDetails.email',
           'Differs',
           'Not explained by this tool',
           'No',
@@ -715,11 +791,11 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
           'Legacy only',
           'Not explained by this tool',
           'No',
-          'EPR/AB1234CD',
+          '["EPR/AB1234"]',
           'Not held'
         ],
         [
-          'submittedBy.jobTitle',
+          'submitterContactDetails.phone',
           'Legacy only',
           'Not explained by this tool',
           'Yes',
@@ -732,12 +808,13 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         texts($, '[data-testid="differences"] tbody th[scope="row"]')
       ).toEqual([
         'materialType',
-        'submittedBy.fullName',
+        'submitterContactDetails.fullName',
         'overseasSites.sites[].siteAddress',
-        'submittedBy.email',
+        'overseasSites.sites[].siteName',
+        'submitterContactDetails.email',
         'registration.siteName',
         'permitNumbers',
-        'submittedBy.jobTitle'
+        'submitterContactDetails.phone'
       ])
       expect($('[data-testid="differences"] tbody td code')).toHaveLength(0)
       expect(text($, 'body')).not.toContain('Rotterdam')
@@ -852,7 +929,12 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
     ])('the reason %s is shown as "%s"', async (reason, words) => {
       serve(() =>
         HttpResponse.json(
-          comparisonOf(compared({ modelOnly: [registrationField({ reason })] }))
+          comparisonOf(
+            compared({
+              outcome: 'withDifferences',
+              modelOnly: [registrationField({ reason })]
+            })
+          )
         )
       )
 
@@ -901,6 +983,7 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         HttpResponse.json(
           comparisonOf(
             compared({
+              outcome: 'withDifferences',
               modelOnly: [
                 organisationField({
                   personal: false,
@@ -927,6 +1010,111 @@ describe('Comparing Legacy applications with the model (RA-931)', () => {
         'Source system': 'Application',
         Imported: 'Not recorded'
       })
+    })
+
+    test('a model-only field projected from the application is held by the Application, with no history and no source', async () => {
+      serve(() =>
+        HttpResponse.json(
+          comparisonOf(
+            compared({
+              outcome: 'withDifferences',
+              modelOnly: [
+                registrationField({
+                  path: 'accreditationReference',
+                  reason: 'DerivedFromFlag',
+                  level: 'application',
+                  siblings: [],
+                  registrationHistory: null,
+                  organisationSource: null
+                })
+              ]
+            })
+          )
+        )
+      )
+
+      const { response, $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+      expect(response.statusCode).toBe(200)
+      expect(summary($, '[data-testid="model-only-details"]')).toEqual([
+        ['Reason', 'Derived from a flag in the Legacy application'],
+        ['Held by', 'Application'],
+        ['Model value', 'Furnace Works'],
+        ['Other applications', 'None']
+      ])
+      expect($('[data-testid="versions-link"]')).toHaveLength(0)
+      expect($('[data-testid="not-versioned"]')).toHaveLength(0)
+    })
+
+    test.each([
+      ['matching', {}],
+      ['notMigrated', {}],
+      ['unreadable', { unreadableKind: 'LegacyInvalid' }]
+    ])(
+      'a %s application that a migration conflict names lists the conflict, as any other outcome does',
+      async (outcome, extra) => {
+        serve(() =>
+          HttpResponse.json(
+            comparisonOf(
+              compared({
+                outcome,
+                ...extra,
+                conflicts: [{ id: CONFLICT, kind: 'DuplicateLiveApplications' }]
+              })
+            )
+          )
+        )
+
+        const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+        expect(texts($, '[data-testid="conflict-link"]')).toEqual([
+          `Duplicate live applications ${CONFLICT}`
+        ])
+        expect(hrefs($, '[data-testid="conflict-link"]')).toEqual([
+          `/operator-journey/migration-conflicts/${CONFLICT}`
+        ])
+      }
+    )
+
+    test.each([
+      [
+        'frozen',
+        'Legacy writes are switched off in this environment, so Legacy no longer changes. Differences may be expected edits made to the model since, not migration problems.'
+      ],
+      [
+        'notDualWritten',
+        'Dual write is switched off in this environment, so Legacy and the model are expected to drift. Differences may be expected edits, not migration problems.'
+      ]
+    ])(
+      'when Legacy is %s, warns that differences may be expected edits',
+      async (legacyState, words) => {
+        serve(() => HttpResponse.json(comparison({ legacyState })))
+
+        const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+        expect(text($, '[data-testid="legacy-state"]')).toBe(
+          `! Warning ${words}`
+        )
+      }
+    )
+
+    test('when Legacy is current, says nothing about its state', async () => {
+      serve()
+
+      const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+      expect($('[data-testid="legacy-state"]')).toHaveLength(0)
+    })
+
+    test('a response without its Legacy state is a failure, logged without its contents', async () => {
+      serve(() =>
+        HttpResponse.json({ ...comparison(), legacyState: undefined })
+      )
+
+      const { $ } = await get(`${PAGE}?applicationId=${APPLICATION}`)
+
+      expect(text($, '[data-testid="unavailable"]')).toBe(UNAVAILABLE)
+      expect(errorLogs(logs)).toHaveLength(1)
     })
 
     test('lists the migration conflicts that name the application, each linked to its conflict page', async () => {

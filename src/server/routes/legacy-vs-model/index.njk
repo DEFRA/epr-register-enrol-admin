@@ -124,7 +124,10 @@
     <h4 class="govuk-heading-s govuk-!-margin-bottom-2" data-testid="application-heading">
       Application <a class="govuk-link app-details__reference" href="{{ app.href }}" data-testid="application-link">{{ app.applicationId }}</a>
     </h4>
-    <p class="govuk-body govuk-!-margin-bottom-2">{{ govukTag({ text: app.outcome.text, classes: app.outcome.classes, attributes: { "data-testid": "outcome" } }) }}</p>
+    <p class="govuk-body govuk-!-margin-bottom-2">
+      {{ govukTag({ text: app.outcome.text, classes: app.outcome.classes, attributes: { "data-testid": "outcome" } }) }}
+      {% if app.newest %}{{ govukTag({ text: app.newest, classes: "govuk-tag--purple", attributes: { "data-testid": "newest" } }) }}{% endif %}
+    </p>
     {% if app.allAsExpected %}
       <p class="govuk-body" data-testid="all-as-expected">All as expected</p>
     {% endif %}
@@ -209,7 +212,7 @@
   {% endif %}
 
   <h1 class="govuk-heading-l">{{ heading }}</h1>
-  <p class="govuk-body">Compare Legacy accreditation applications with the domain model. Every application in the registration group the identifier finds is compared, newest first.</p>
+  <p class="govuk-body">Compare Legacy accreditation applications with the domain model. Every application in the registration group the identifier finds is compared: approved first, then most recently updated. The first of each group is the one the migration treats as newest.</p>
 
   <form method="get" action="/legacy-vs-model" novalidate data-testid="lookup-form">
     {{ govukRadios({
@@ -234,6 +237,14 @@
 
   {% if comparison %}
     <h2 class="govuk-heading-m" data-testid="looked-up">Results for {{ lookedUp }}</h2>
+
+    {% if comparison.notice %}
+      {{ govukWarningText({
+        text: comparison.notice,
+        iconFallbackText: "Warning",
+        attributes: { "data-testid": "legacy-state" }
+      }) }}
+    {% endif %}
 
     {% if comparison.leftOut > 0 %}
       {{ govukInsetText({

@@ -494,7 +494,11 @@ const modelOnlySchema = Joi.object({
   path: Joi.string().required(),
   reason: Joi.string().required(),
   explained: Joi.boolean().required(),
-  level: Joi.string().valid('registration', 'organisation').required(),
+  // `application`: projected from the application or its accreditation, so it
+  // has no registration history and no organisation source.
+  level: Joi.string()
+    .valid('registration', 'organisation', 'application')
+    .required(),
   personal: Joi.boolean().required(),
   modelValue: textOrNull,
   siblings: Joi.array()
@@ -511,8 +515,7 @@ const modelOnlySchema = Joi.object({
     laterChanges: Joi.array().items(versionChangeSchema).required()
   })
     .unknown(true)
-    .allow(null)
-    .required(),
+    .allow(null),
   organisationSource: Joi.object({
     system: Joi.string().required(),
     importedAt: instantOrNull,
@@ -520,7 +523,6 @@ const modelOnlySchema = Joi.object({
   })
     .unknown(true)
     .allow(null)
-    .required()
 }).unknown(true)
 
 const comparedApplicationSchema = Joi.object({
@@ -568,6 +570,12 @@ const modelComparisonSchema = Joi.object({
     .valid(...LOOKUP_NAMES)
     .required(),
   lookupValue: Joi.string().required(),
+  // `current`: Legacy still changes with the model. `frozen`: LegacyWrites is
+  // off, Legacy no longer changes. `notDualWritten`: DualWrite is off, so the
+  // two are expected to drift.
+  legacyState: Joi.string()
+    .valid('current', 'frozen', 'notDualWritten')
+    .required(),
   applicationsLeftOut: Joi.number().integer().min(0).required(),
   groups: Joi.array()
     .items(
@@ -598,11 +606,17 @@ export const MODEL_COMPARISONS_PATH =
  * @param {{ by: string, value: string }} lookup one of applicationId,
  *   registrationNumber, accreditationNumber or organisationNumber, and its value
  * @param {import('pino').Logger} logger the request's logger, for failures
+ * @param {{ timeoutMs?: number }} [options] how long to wait, when not as long as the backend's usual
  * @returns {Promise<{ ok: true, comparison: object } | { ok: false, notFound?: true }>}
  */
-export async function getModelComparison({ by, value }, logger) {
+export async function getModelComparison(
+  { by, value },
+  logger,
+  { timeoutMs } = {}
+) {
   const result = await signedGet(MODEL_COMPARISONS_PATH, logger, {
     params: new URLSearchParams([[by, value]]),
+    timeoutMs,
     schema: modelComparisonSchema,
     isNotFound: (problem) => problem.error?.code === 'domain_model_off'
   })

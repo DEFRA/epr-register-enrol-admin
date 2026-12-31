@@ -1,8 +1,9 @@
 import * as cheerio from 'cheerio'
 import { audit } from '@defra/cdp-auditing'
-import { HttpResponse } from 'msw'
+import { HttpResponse, delay } from 'msw'
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -11,6 +12,7 @@ import {
   vi
 } from 'vitest'
 
+import { config } from '#/config/config.js'
 import { createServer } from '#/server/server.js'
 import { recordLogs } from '#/test-helpers/record-logs.js'
 import {
@@ -178,11 +180,11 @@ describe('Viewing a Legacy accreditation application', () => {
         modelComparison: comparisonHolding(
           [
             comparedApplication({
-              outcome: 'notMigrated',
+              outcome: 'withDifferences',
               modelOnly: [unexplainedValue()]
             })
           ],
-          2
+          { applicationsLeftOut: 2 }
         )
       })
       useFakeRecord(() => HttpResponse.json(storedApplication()))
@@ -205,7 +207,7 @@ describe('Viewing a Legacy accreditation application', () => {
       )
       const panel = '[data-testid="legacy-vs-model-panel"]'
       expect(text($, `${panel} tbody tr`)).toBe(
-        '6716a3c09e4b2d1f8a5c7e30 Not migrated 1 unexplained'
+        '6716a3c09e4b2d1f8a5c7e30 Treated as newest With differences 1 unexplained None'
       )
       expect(text($, '[data-testid="legacy-vs-model-left-out"]')).toBe(
         '2 applications were found but not compared: only the first 50 are.'
@@ -241,6 +243,55 @@ describe('Viewing a Legacy accreditation application', () => {
 
       expect($('.govuk-tabs')).toHaveLength(0)
       expect(linked.modelComparison).toHaveLength(0)
+    })
+
+    test('warns on the tab when Legacy no longer changes, as the page does (RA-931)', async () => {
+      useLinkedRecords({
+        modelComparison: comparisonHolding([comparedApplication()], {
+          legacyState: 'frozen'
+        })
+      })
+      useFakeRecord(() => HttpResponse.json(storedApplication()))
+
+      const { $ } = await get(PAGE)
+
+      expect(text($, '[data-testid="legacy-vs-model-legacy-state"]')).toContain(
+        'Legacy writes are switched off in this environment'
+      )
+    })
+
+    describe('when the comparison is slow (RA-931)', () => {
+      const tabTimeout = config.get('backendApi.comparisonTabTimeoutMs')
+
+      beforeEach(() => {
+        config.set('backendApi.comparisonTabTimeoutMs', 20)
+      })
+
+      afterEach(() => {
+        config.set('backendApi.comparisonTabTimeoutMs', tabTimeout)
+      })
+
+      test('only its tab says it is unavailable: the record still shows with a 200, and the timeout is logged', async () => {
+        useLinkedRecords({
+          modelComparison: async () => {
+            await delay(300)
+            return HttpResponse.json({})
+          }
+        })
+        useFakeRecord(() => HttpResponse.json(storedApplication()))
+
+        const { response, $ } = await get(PAGE)
+
+        expect(response.statusCode).toBe(200)
+        expect(text($, '[data-testid="legacy-vs-model-unavailable"]')).toBe(
+          'The comparison with the domain model is unavailable right now. Try again later.'
+        )
+        expect($('[data-testid="unavailable"]')).toHaveLength(0)
+        expect($('[data-testid="document"]')).toHaveLength(1)
+        expect(errorLogs(logs).map(({ message }) => message)).toEqual([
+          'epr-register-enrol-backend GET /admin/operator-journey/model-comparisons timed out after 20ms'
+        ])
+      })
     })
     test('for a draft with no reference, by its id, headed by its registration number as its search row is', async () => {
       const requests = useFakeRecord(() =>

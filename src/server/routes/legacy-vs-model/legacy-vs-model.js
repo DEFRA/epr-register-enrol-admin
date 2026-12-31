@@ -3,16 +3,14 @@ import Joi from 'joi'
 import {
   LOOKUP_IDENTIFIERS,
   LOOKUP_NAMES,
+  NEWEST_TAG,
   OUTCOMES,
-  legacyApplicationHref
+  legacyApplicationHref,
+  legacyStateNotice
 } from '#/server/common/helpers/legacy-vs-model.js'
-import { MODEL_COMPARISONS_PATH } from '#/server/common/helpers/backend-api/backend-api.js'
+import { conflictLinks } from '#/server/common/helpers/legacy-vs-model-conflicts.js'
 import { statusTag } from '#/server/common/helpers/legacy-application.js'
 import { maskPersonalData } from '#/server/common/helpers/mask-personal-data.js'
-import {
-  MIGRATION_CONFLICTS,
-  kindText
-} from '#/server/common/helpers/migration-conflict-record-type.js'
 import { operatorJourneyRecordHref } from '#/server/common/helpers/record-type-helpers.js'
 import { ukDateTimeText } from '#/server/common/helpers/uk-date-time.js'
 
@@ -26,13 +24,16 @@ import { ukDateTimeText } from '#/server/common/helpers/uk-date-time.js'
 
 // What each identifier may be. An application ID is an ObjectId, 24 hex
 // characters, lower-cased as the backend states them; an organisation number
-// is a whole number; a registration or accreditation number is text, as the
-// backend takes it (1 to 100 characters), without hidden characters.
+// is a whole number the backend can hold (an int); a registration or
+// accreditation number, or ReEx's organisation ID, is text, as the backend
+// takes it (1 to 100 characters), without hidden characters.
 const reference = Joi.string()
   .trim()
   .min(1)
   .max(100)
   .pattern(/^\P{Cc}+$/u)
+// The largest organisation number: a 32-bit signed integer.
+const MAX_ORGANISATION_NUMBER = 2147483647
 const IDENTIFIER_RULES = {
   applicationId: Joi.string()
     .trim()
@@ -42,7 +43,13 @@ const IDENTIFIER_RULES = {
   accreditationNumber: reference,
   organisationNumber: Joi.string()
     .trim()
-    .pattern(/^\d{1,18}$/)
+    .pattern(/^\d{1,10}$/)
+    .custom((value, helpers) =>
+      Number(value) <= MAX_ORGANISATION_NUMBER
+        ? value
+        : helpers.error('number.max')
+    ),
+  organisationId: reference
 }
 
 const IDENTIFIER_MESSAGES = {
@@ -50,7 +57,9 @@ const IDENTIFIER_MESSAGES = {
     'Enter an application ID: 24 characters, the digits 0 to 9 and the letters a to f',
   registrationNumber: 'Enter a registration number',
   accreditationNumber: 'Enter an accreditation number',
-  organisationNumber: 'Enter an organisation number, in digits only'
+  organisationNumber:
+    'Enter an organisation number: digits only, no larger than 2147483647',
+  organisationId: 'Enter an organisation ID'
 }
 const CHOOSE_ONE = 'Select what to look up by'
 const ONE_AT_A_TIME = 'Look up by one identifier at a time'
@@ -167,6 +176,12 @@ const REASONS = {
   NoSource: 'No source found'
 }
 
+const LEVELS = {
+  registration: 'Registration',
+  organisation: 'Organisation',
+  application: 'Application'
+}
+
 const SIBLING_VALUES = {
   same: 'Same value',
   differs: 'Different value',
@@ -174,6 +189,7 @@ const SIBLING_VALUES = {
 }
 
 const WITHHELD = 'Withheld'
+const IN_A_LIST = 'Inside a list: not shown'
 const NOT_HELD = 'Not held'
 const PERSONAL = 'Personal data: not shown'
 
@@ -225,7 +241,9 @@ function differenceRow({
   legacyValue,
   modelValue
 }) {
-  const notSent = (side) => (NOT_HELD_BY[kind] === side ? NOT_HELD : WITHHELD)
+  // The backend never sends the values of a path inside a list (`[]`).
+  const unsent = path.includes('[]') ? IN_A_LIST : WITHHELD
+  const notSent = (side) => (NOT_HELD_BY[kind] === side ? NOT_HELD : unsent)
   return {
     path,
     kind: DIFFERENCE_KINDS[kind].text,
@@ -254,7 +272,7 @@ function modelOnlyField(field) {
     path: field.path,
     reason: REASONS[field.reason] ?? field.reason,
     explained: field.explained,
-    level: field.level === 'registration' ? 'Registration' : 'Organisation',
+    level: LEVELS[field.level],
     value: field.personal
       ? PERSONAL
       : (maskedValue(field.path, field.modelValue) ?? WITHHELD),
@@ -277,8 +295,10 @@ function modelOnlyField(field) {
   }
 }
 
-function applicationView(application, logger) {
+function applicationView(application, index, logger) {
   return {
+    // The first of a group is the one the migration treats as newest.
+    newest: index === 0 && NEWEST_TAG,
     applicationId: application.applicationId,
     href: legacyApplicationHref(application.applicationId),
     status:
@@ -294,29 +314,27 @@ function applicationView(application, logger) {
         : undefined,
     differences: application.differences.map(differenceRow),
     modelOnly: application.modelOnly.map(modelOnlyField),
-    conflicts: application.conflicts.map(({ id, kind }) => ({
-      id,
-      kind: kindText(kind, id, logger, MODEL_COMPARISONS_PATH),
-      href: operatorJourneyRecordHref(MIGRATION_CONFLICTS, id)
-    }))
+    conflicts: conflictLinks(application.conflicts, logger)
   }
 }
 
 /**
  * The comparison as the page shows it: each registration group, its
- * applications newest first as the backend sends them.
+ * applications in the order the backend sends them (approved first, then most
+ * recently updated), the first being the one the migration treats as newest.
  *
  * @param {object} comparison as getModelComparison returns it
  * @param {import('pino').Logger} logger
  */
 export function comparisonView(comparison, logger) {
   return {
+    notice: legacyStateNotice(comparison.legacyState),
     leftOut: comparison.applicationsLeftOut,
     groups: comparison.groups.map((group) => ({
       organisationId: group.organisationId,
       registrationId: group.registrationId,
-      applications: group.applications.map((application) =>
-        applicationView(application, logger)
+      applications: group.applications.map((application, index) =>
+        applicationView(application, index, logger)
       )
     }))
   }

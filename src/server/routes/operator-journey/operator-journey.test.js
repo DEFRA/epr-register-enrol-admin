@@ -586,7 +586,7 @@ describe('Viewing an Operator journey record', () => {
         $('.govuk-tabs__tab')
           .map((_i, tab) => $(tab).text())
           .get()
-      ).toEqual(['Current version', 'Versions'])
+      ).toEqual(['Current version', 'Versions', 'Legacy vs model'])
       expect(text($, '#document [data-testid="version-caption"]')).toBe(
         'version 4 of 4 (current)'
       )
@@ -1548,6 +1548,7 @@ describe('Viewing an Operator journey record', () => {
     const VERSION = '6650f1c2a1b2c3d4e5f60b02'
     const LEGACY = '6716a3c09e4b2d1f8a5c7e30'
     const SIBLING = '6716a3c09e4b2d1f8a5c7e31'
+    const CONFLICT = '6750a1b2c3d4e5f60718c001'
     const panel = '[data-testid="legacy-vs-model-panel"]'
     const askedBy = (requests) =>
       requests.map((request) => [...new URL(request.url).searchParams])
@@ -1591,7 +1592,10 @@ describe('Viewing an Operator journey record', () => {
               }
             ]
           }),
-          comparedApplication({ applicationId: SIBLING })
+          comparedApplication({
+            applicationId: SIBLING,
+            conflicts: [{ id: CONFLICT, kind: 'DuplicateLiveApplications' }]
+          })
         ])
       })
 
@@ -1613,14 +1617,29 @@ describe('Viewing an Operator journey record', () => {
           .map((_i, tr) => [
             $(tr)
               .find('th, td')
-              .map((_j, cell) => $(cell).text().trim())
+              .map((_j, cell) => $(cell).text().replaceAll(/\s+/g, ' ').trim())
               .get()
           ])
           .get()
       ).toEqual([
-        [LEGACY, 'With differences', '2 unexplained'],
-        [SIBLING, 'Matching', 'None']
+        [
+          `${LEGACY} Treated as newest`,
+          'With differences',
+          '2 unexplained',
+          'None'
+        ],
+        [SIBLING, 'Matching', 'None', `Duplicate live applications ${CONFLICT}`]
       ])
+      // A matching application's conflict is listed, linked to its page.
+      expect(
+        $(`${panel} [data-testid="legacy-vs-model-conflict"]`)
+          .map((_i, a) => $(a).attr('href'))
+          .get()
+      ).toEqual([`/operator-journey/migration-conflicts/${CONFLICT}`])
+      expect(text($, `${panel} caption`)).toContain(
+        'approved first, then most recently updated'
+      )
+      expect(text($, `${panel} caption`)).not.toContain('newest first')
       expect($(`${panel} tbody th[scope="row"]`)).toHaveLength(2)
       expect(
         $(`${panel} [data-testid="legacy-vs-model-application"]`)
@@ -1722,17 +1741,228 @@ describe('Viewing an Operator journey record', () => {
       expect(linked.modelComparison).toHaveLength(0)
     })
 
-    test('an accreditation has no tab, and the comparison is not asked', async () => {
+    test("an accreditation's tab compares it by its approving application's _id, held as the document's applicationId", async () => {
       serve()
+      const linked = useLinkedRecords({
+        modelComparison: comparisonHolding([comparedApplication()])
+      })
+
+      const { response, $ } = await get(PAGE)
+
+      expect(response.statusCode).toBe(200)
+      expect(askedBy(linked.modelComparison)).toEqual([
+        [['applicationId', APPLICATION]]
+      ])
+      expect(texts($, '.govuk-tabs__tab')).toEqual([
+        'Current version',
+        'Versions',
+        'Legacy vs model'
+      ])
+      expect($('[data-testid="legacy-vs-model-full"]').attr('href')).toBe(
+        `/legacy-vs-model?applicationId=${APPLICATION}`
+      )
+    })
+
+    test('an accreditation approved without an application has no tab, and the comparison is not asked', async () => {
+      serve({
+        document: (item) =>
+          HttpResponse.json({ ...documentOf(item), applicationId: undefined })
+      })
       const linked = useLinkedRecords()
 
-      const { $ } = await get(PAGE)
+      const { response, $ } = await get(PAGE)
 
+      expect(response.statusCode).toBe(200)
       expect(texts($, '.govuk-tabs__tab')).toEqual([
         'Current version',
         'Versions'
       ])
       expect(linked.modelComparison).toHaveLength(0)
+    })
+
+    test.each([
+      ['notMigrated', {}],
+      ['unreadable', { unreadableKind: 'LegacyInvalid' }]
+    ])(
+      'an application whose outcome is %s was not compared, so the tab says so rather than that nothing is unexplained',
+      async (outcome, extra) => {
+        serveApplicationRecord()
+        useLinkedRecords({
+          modelComparison: comparisonHolding([
+            comparedApplication({ applicationId: LEGACY, outcome, ...extra })
+          ])
+        })
+
+        const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+        expect(text($, `${panel} tbody tr td:nth-child(3)`)).toBe(
+          'Not compared'
+        )
+        expect($('[data-testid="legacy-vs-model-unexplained"]')).toHaveLength(0)
+      }
+    )
+
+    test('a matching list with applications left out is not all as expected, and says how many were not compared', async () => {
+      serveVersioned('registrations', {
+        registrationNumber: 'R25ER5001120018PL',
+        material: 'Plastic'
+      })
+      useLinkedRecords({
+        modelComparison: comparisonHolding([comparedApplication()], {
+          applicationsLeftOut: 3
+        })
+      })
+
+      const { $ } = await get(`/operator-journey/registrations/${ENTITY}`)
+
+      expect($('[data-testid="legacy-vs-model-all-as-expected"]')).toHaveLength(
+        0
+      )
+      expect(text($, '[data-testid="legacy-vs-model-left-out"]')).toBe(
+        '3 applications were found but not compared: only the first 50 are.'
+      )
+      expect(text($, `${panel} tbody tr td:nth-child(2)`)).toBe('Matching')
+    })
+
+    test('the unexplained count is the model-only values not explained, whatever their reason', async () => {
+      serveApplicationRecord()
+      useLinkedRecords({
+        modelComparison: comparisonHolding([
+          comparedApplication({
+            applicationId: LEGACY,
+            outcome: 'withDifferences',
+            modelOnly: [
+              // No source, but explained (a later change accounts for it).
+              { ...unexplainedValue('registration.a'), explained: true },
+              // Another reason, unexplained.
+              {
+                ...unexplainedValue('registration.b'),
+                reason: 'DerivedFromFlag'
+              }
+            ]
+          })
+        ])
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect(text($, '[data-testid="legacy-vs-model-unexplained"]')).toBe(
+        '1 unexplained'
+      )
+    })
+
+    test('only the first application of each registration group is tagged as treated as newest', async () => {
+      serveApplicationRecord()
+      const group = (registrationId, ids) => ({
+        organisationId: '8f3b2c1a-6d4e-4f5a-9b7c-2e1d0a9f8c76',
+        registrationId,
+        applications: ids.map((applicationId) =>
+          comparedApplication({ applicationId })
+        )
+      })
+      useLinkedRecords({
+        modelComparison: (request) => {
+          const [[lookupBy, lookupValue]] = new URL(request.url).searchParams
+          return HttpResponse.json({
+            lookupBy,
+            lookupValue,
+            legacyState: 'current',
+            applicationsLeftOut: 0,
+            groups: [
+              group(REGISTRATION, [LEGACY, SIBLING]),
+              group(null, ['x1'])
+            ]
+          })
+        }
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect(
+        $(`${panel} tbody tr`)
+          .map(
+            (_i, tr) =>
+              $(tr).find('[data-testid="legacy-vs-model-newest"]').length
+          )
+          .get()
+      ).toEqual([1, 0, 1])
+      expect(texts($, '[data-testid="legacy-vs-model-newest"]')).toEqual([
+        'Treated as newest',
+        'Treated as newest'
+      ])
+    })
+
+    test.each([
+      ['frozen', 'Legacy writes are switched off in this environment'],
+      ['notDualWritten', 'Dual write is switched off in this environment']
+    ])(
+      'when Legacy is %s, the tab warns that differences may be expected edits',
+      async (legacyState, start) => {
+        serveApplicationRecord()
+        useLinkedRecords({
+          modelComparison: comparisonHolding([comparedApplication()], {
+            legacyState
+          })
+        })
+
+        const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+        const warning = text($, '[data-testid="legacy-vs-model-legacy-state"]')
+        expect(warning).toContain(start)
+        expect(warning).toContain('not migration problems')
+      }
+    )
+
+    test('when Legacy is current, the tab says nothing about its state', async () => {
+      serveApplicationRecord()
+      useLinkedRecords({
+        modelComparison: comparisonHolding([comparedApplication()])
+      })
+
+      const { $ } = await get(`/operator-journey/applications/${ENTITY}`)
+
+      expect($('[data-testid="legacy-vs-model-legacy-state"]')).toHaveLength(0)
+    })
+
+    describe('when the comparison is slow', () => {
+      const tabTimeout = config.get('backendApi.comparisonTabTimeoutMs')
+
+      beforeEach(() => {
+        config.set('backendApi.comparisonTabTimeoutMs', 20)
+      })
+
+      afterEach(() => {
+        config.set('backendApi.comparisonTabTimeoutMs', tabTimeout)
+      })
+
+      test("is given less time than the backend's usual wait by default", () => {
+        expect(tabTimeout).toBe(3000)
+        expect(tabTimeout).toBeLessThan(config.get('backendApi.timeoutMs'))
+      })
+
+      test('the tab says it is unavailable, the rest of the page still shows with a 200, and the timeout is logged', async () => {
+        serveApplicationRecord()
+        useLinkedRecords({
+          modelComparison: async () => {
+            await delay(300)
+            return HttpResponse.json({})
+          }
+        })
+
+        const { response, $ } = await get(
+          `/operator-journey/applications/${ENTITY}`
+        )
+
+        expect(response.statusCode).toBe(200)
+        expect(text($, '[data-testid="legacy-vs-model-unavailable"]')).toBe(
+          'The comparison with the domain model is unavailable right now. Try again later.'
+        )
+        expect($('[data-testid="unavailable"]')).toHaveLength(0)
+        expect($('[data-testid="core-details"]')).toHaveLength(1)
+        expect(errorLogs(logs).map(({ message }) => message)).toEqual([
+          `${UPSTREAM} GET ${API}/model-comparisons timed out after 20ms`
+        ])
+      })
     })
 
     test.each([

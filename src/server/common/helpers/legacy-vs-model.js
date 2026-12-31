@@ -20,7 +20,8 @@ export const LOOKUP_IDENTIFIERS = [
   { value: 'applicationId', text: 'Application ID' },
   { value: 'registrationNumber', text: 'Registration number' },
   { value: 'accreditationNumber', text: 'Accreditation number' },
-  { value: 'organisationNumber', text: 'Organisation number' }
+  { value: 'organisationNumber', text: 'Organisation number' },
+  { value: 'organisationId', text: 'Organisation ID (ReEx)' }
 ]
 
 export const LOOKUP_NAMES = LOOKUP_IDENTIFIERS.map(({ value }) => value)
@@ -52,6 +53,30 @@ export const OUTCOMES = {
   notMigrated: { text: 'Not migrated', classes: TAG_COLOURS.grey },
   unreadable: { text: 'Unreadable', classes: TAG_COLOURS.orange }
 }
+
+/** How each group's applications are ordered, in words. */
+export const ORDER_WORDS = 'approved first, then most recently updated'
+
+/** The tag on the first application of a group: the one the migration treats as newest. */
+export const NEWEST_TAG = 'Treated as newest'
+
+// Said when Legacy is not what the model is expected to match, so a
+// difference may be an edit made since, not a migration problem.
+const LEGACY_STATE_NOTICES = {
+  frozen:
+    'Legacy writes are switched off in this environment, so Legacy no longer changes. Differences may be expected edits made to the model since, not migration problems.',
+  notDualWritten:
+    'Dual write is switched off in this environment, so Legacy and the model are expected to drift. Differences may be expected edits, not migration problems.'
+}
+
+/**
+ * What to say about the state Legacy is in, when it is not `current`.
+ *
+ * @param {'current' | 'frozen' | 'notDualWritten'} legacyState
+ * @returns {string | undefined}
+ */
+export const legacyStateNotice = (legacyState) =>
+  LEGACY_STATE_NOTICES[legacyState]
 
 /** A compared application's Legacy record page, by its `_id`. */
 export const legacyApplicationHref = (applicationId) =>

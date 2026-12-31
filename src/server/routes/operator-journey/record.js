@@ -101,7 +101,14 @@ export const RECORD_PAGES = {
         field: 'applicationReference',
         id: (document) => document.applicationId?.$oid
       }
-    ]
+    ],
+    // The approving application's entityId, which is its Legacy application's
+    // _id (AccreditationEntity.ApplicationId); none for an accreditation
+    // approved without an application.
+    legacyVsModel: {
+      by: 'applicationId',
+      value: (document) => document.applicationId?.$oid
+    }
   },
   // Any application type (RA-824), its type shown as the search shows it.
   applications: {

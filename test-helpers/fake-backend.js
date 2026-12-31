@@ -398,6 +398,7 @@ export function emptyModelComparison(request) {
   return HttpResponse.json({
     lookupBy,
     lookupValue,
+    legacyState: 'current',
     applicationsLeftOut: 0,
     groups: []
   })
@@ -439,15 +440,16 @@ export const unexplainedValue = (path = 'registration.siteName') => ({
  * group, for the identifier asked by.
  *
  * @param {object[]} applications as comparedApplication returns them
- * @param {number} [applicationsLeftOut]
+ * @param {{ applicationsLeftOut?: number, legacyState?: string }} [options]
  */
 export const comparisonHolding =
-  (applications, applicationsLeftOut = 0) =>
+  (applications, { applicationsLeftOut = 0, legacyState = 'current' } = {}) =>
   (request) => {
     const [[lookupBy, lookupValue]] = new URL(request.url).searchParams
     return HttpResponse.json({
       lookupBy,
       lookupValue,
+      legacyState,
       applicationsLeftOut,
       groups: [
         {

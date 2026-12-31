@@ -1,5 +1,6 @@
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
 
 {#
   RA-931: the Legacy vs model tab's panel on a record page, a short summary
@@ -14,27 +15,46 @@
     {% if tab.message %}
       {{ govukInsetText({ text: tab.message, attributes: { "data-testid": "legacy-vs-model-unavailable" } }) }}
     {% else %}
+      {% if tab.notice %}
+        {{ govukWarningText({ text: tab.notice, iconFallbackText: "Warning", attributes: { "data-testid": "legacy-vs-model-legacy-state" } }) }}
+      {% endif %}
       {% if tab.allAsExpected %}
         <p class="govuk-body" data-testid="legacy-vs-model-all-as-expected">All as expected</p>
       {% endif %}
       {% if tab.applications.length %}
         <table class="govuk-table" data-testid="legacy-vs-model-summary">
-          <caption class="govuk-table__caption govuk-table__caption--s">Legacy applications compared with the model, newest first in each registration group</caption>
+          <caption class="govuk-table__caption govuk-table__caption--s">Legacy applications compared with the model, approved first, then most recently updated, in each registration group</caption>
           <thead class="govuk-table__head">
             <tr class="govuk-table__row">
               <th scope="col" class="govuk-table__header">Application</th>
               <th scope="col" class="govuk-table__header">Outcome</th>
               <th scope="col" class="govuk-table__header">Unexplained model values</th>
+              <th scope="col" class="govuk-table__header">Migration conflicts</th>
             </tr>
           </thead>
           <tbody class="govuk-table__body">
             {% for app in tab.applications %}
               <tr class="govuk-table__row">
-                <th scope="row" class="govuk-table__header"><a class="govuk-link app-details__reference" href="{{ app.href }}" data-testid="legacy-vs-model-application">{{ app.applicationId }}</a></th>
+                <th scope="row" class="govuk-table__header"><a class="govuk-link app-details__reference" href="{{ app.href }}" data-testid="legacy-vs-model-application">{{ app.applicationId }}</a>
+                  {% if app.newest %}<br>{{ govukTag({ text: app.newest, classes: "govuk-tag--purple", attributes: { "data-testid": "legacy-vs-model-newest" } }) }}{% endif %}
+                </th>
                 <td class="govuk-table__cell">{{ govukTag({ text: app.outcome.text, classes: app.outcome.classes }) }}</td>
                 <td class="govuk-table__cell">
-                  {%- if app.unexplained > 0 -%}
+                  {%- if app.notCompared -%}
+                    Not compared
+                  {%- elif app.unexplained > 0 -%}
                     {{ govukTag({ text: app.unexplained + " unexplained", classes: "govuk-tag--red", attributes: { "data-testid": "legacy-vs-model-unexplained" } }) }}
+                  {%- else -%}
+                    None
+                  {%- endif -%}
+                </td>
+                <td class="govuk-table__cell">
+                  {%- if app.conflicts.length -%}
+                    <ul class="govuk-list" data-testid="legacy-vs-model-conflicts">
+                      {% for conflict in app.conflicts %}
+                        <li><a class="govuk-link" href="{{ conflict.href }}" data-testid="legacy-vs-model-conflict">{{ conflict.kind }}<span class="govuk-visually-hidden"> {{ conflict.id }}</span></a></li>
+                      {% endfor %}
+                    </ul>
                   {%- else -%}
                     None
                   {%- endif -%}

@@ -65,43 +65,45 @@ const ADDRESS_FIELD_SET = new Set(
 )
 
 // Personal wherever it is: its name means the same in every document.
+const PERSONAL_FIELD_NAMES = [
+  // A person's name (RA-750, RA-752 AC10: work items name their caseworkers
+  // and operators).
+  'fullName',
+  'contactName',
+  'assignedToName',
+  'createdByName',
+  'assigneeName',
+  'previousAssigneeName',
+  'responderFullName',
+  'respondedBy',
+  'uploadedBy',
+  'recyclingOperationsUpdatedBy',
+  'spotCheckConfirmedBy',
+  // RA-861: the regulator who recorded an offline payment.
+  'recordedByName',
+  // A name of anything: a partner's (under `partnership`), a user's, or one
+  // not yet known. Masked wherever it is, so a new one is hidden until it is
+  // cleared, but for an organisation's own name (ORGANISATION_NAME below).
+  // A registration journey section's title is a `name` too, but those
+  // sections are only stored under an application's `details`
+  // (NewRegistrationDetails.Sections), which is personal whole.
+  'name',
+  'tradingName', // :1562
+  'changedBy', // :1321, a version's lastChange (the Versions tab exception above)
+  'submittedBy', // :1497 (Operator journey application), :1709 (Legacy)
+  'signatories', // :1466
+  'samplingPlanFiles', // :1475
+  // StoredContactPerson (:1431) and the fields that hold one (:1534-1535
+  // registration, :1550 overseas site, :1566-1568 organisation).
+  'contactDetails',
+  'managementContactDetails',
+  'submitterContactDetails', // also :1717 (Legacy)
+  'contact'
+]
 const PERSONAL_FIELDS = new Set(
-  [
-    // A person's name (RA-750, RA-752 AC10: work items name their caseworkers
-    // and operators).
-    'fullName',
-    'contactName',
-    'assignedToName',
-    'createdByName',
-    'assigneeName',
-    'previousAssigneeName',
-    'responderFullName',
-    'respondedBy',
-    'uploadedBy',
-    'recyclingOperationsUpdatedBy',
-    'spotCheckConfirmedBy',
-    // RA-861: the regulator who recorded an offline payment.
-    'recordedByName',
-    // A name of anything: a partner's (under `partnership`), a user's, or one
-    // not yet known. Masked wherever it is, so a new one is hidden until it is
-    // cleared, but for an organisation's own name (ORGANISATION_NAME below).
-    // A registration journey section's title is a `name` too, but those
-    // sections are only stored under an application's `details`
-    // (NewRegistrationDetails.Sections), which is personal whole.
-    'name',
-    'tradingName', // :1562
-    'changedBy', // :1321, a version's lastChange (the Versions tab exception above)
-    'submittedBy', // :1497 (Operator journey application), :1709 (Legacy)
-    'signatories', // :1466
-    'samplingPlanFiles', // :1475
-    // StoredContactPerson (:1431) and the fields that hold one (:1534-1535
-    // registration, :1550 overseas site, :1566-1568 organisation).
-    'contactDetails',
-    'managementContactDetails',
-    'submitterContactDetails', // also :1717 (Legacy)
-    'contact',
-    ...ADDRESS_FIELDS
-  ].map((field) => field.toLowerCase())
+  [...PERSONAL_FIELD_NAMES, ...ADDRESS_FIELDS].map((field) =>
+    field.toLowerCase()
+  )
 )
 
 // Personal at the top of a stored document: the contract flags them there,
@@ -110,20 +112,21 @@ const PERSONAL_FIELDS = new Set(
 // work item's payload sections are not (management-be's payload is not this
 // contract); its names, emails, contacts and addresses are, by the fields
 // above.
+const PERSONAL_TOP_LEVEL_FIELD_NAMES = [
+  'lastChange', // :1428, every version document
+  'query', // :1504 (Operator journey application), :1760 (Legacy)
+  'details', // :1509, an Operator journey application's sections
+  'site', // :1530, a registration's site
+  'users', // :1571, an organisation's users
+  'partnership', // :1576, an organisation's partners
+  // Legacy accreditation application sections.
+  'prns', // :1733
+  'samplingPlan', // :1743
+  'overseasSites', // :1748
+  'besEvidence' // :1755
+]
 const PERSONAL_TOP_LEVEL_FIELDS = new Set(
-  [
-    'lastChange', // :1428, every version document
-    'query', // :1504 (Operator journey application), :1760 (Legacy)
-    'details', // :1509, an Operator journey application's sections
-    'site', // :1530, a registration's site
-    'users', // :1571, an organisation's users
-    'partnership', // :1576, an organisation's partners
-    // Legacy accreditation application sections.
-    'prns', // :1733
-    'samplingPlan', // :1743
-    'overseasSites', // :1748
-    'besEvidence' // :1755
-  ].map((field) => field.toLowerCase())
+  PERSONAL_TOP_LEVEL_FIELD_NAMES.map((field) => field.toLowerCase())
 )
 
 // An organisation's own name: the top-level `name` of an Operator journey
@@ -140,14 +143,32 @@ const ORGANISATION_NAME = 'name'
 // (:1661, :1665) and a work item payload's. Each is held where the backend
 // maps the registered office, which is ReEx's general company address when
 // there is no UK one (`isUkRegisteredAddress` false): shown unmasked as well.
+const COMPANIES_HOUSE_ADDRESS_FIELD_NAMES = [
+  'registeredAddress',
+  'formattedRegisteredAddress',
+  'companyRegisteredAddress',
+  'companyRegisterAddressPostcode'
+]
 const COMPANIES_HOUSE_ADDRESS_FIELDS = new Set(
-  [
-    'registeredAddress',
-    'formattedRegisteredAddress',
-    'companyRegisteredAddress',
-    'companyRegisterAddressPostcode'
-  ].map((field) => field.toLowerCase())
+  COMPANIES_HOUSE_ADDRESS_FIELD_NAMES.map((field) => field.toLowerCase())
 )
+
+/**
+ * The lists that decide what is masked, as written (not lowercased), so a
+ * test can pin them: epr-register-enrol-backend keeps a copy of them in
+ * `AdminApi/ModelComparison/PersonalData.cs`, which decides what its
+ * model-comparison endpoint withholds, and the two must change together.
+ * `PERSONAL_FIELDS` is the list without `ADDRESS_FIELDS`, which it also
+ * includes.
+ */
+export const MASKING_LISTS = Object.freeze({
+  ADDRESS_FIELDS: Object.freeze([...ADDRESS_FIELDS]),
+  PERSONAL_FIELDS: Object.freeze([...PERSONAL_FIELD_NAMES]),
+  PERSONAL_TOP_LEVEL_FIELDS: Object.freeze([...PERSONAL_TOP_LEVEL_FIELD_NAMES]),
+  COMPANIES_HOUSE_ADDRESS_FIELDS: Object.freeze([
+    ...COMPANIES_HOUSE_ADDRESS_FIELD_NAMES
+  ])
+})
 
 const isEmailField = (key) => key.toLowerCase().endsWith('email')
 // An email address under any field: user IDs and notification recipients
